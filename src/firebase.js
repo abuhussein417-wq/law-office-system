@@ -6,23 +6,22 @@ import { getFirestore } from "firebase/firestore";
 
 const firebaseConfig = {
 
-  apiKey:
-    import.meta.env.VITE_FIREBASE_API_KEY,
+  apiKey: "ضع apiKey هنا",
 
   authDomain:
-    import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+    "law-office-system-95c50.firebaseapp.com",
 
   projectId:
-    import.meta.env.VITE_FIREBASE_PROJECT_ID,
+    "law-office-system-95c50",
 
   storageBucket:
-    import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
+    "law-office-system-95c50.firebasestorage.app",
 
   messagingSenderId:
-    import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+    "934780396244",
 
   appId:
-    import.meta.env.VITE_FIREBASE_APP_ID,
+    "1:934780396244:web:f86833ec199f7543a39141",
 };
 
 const app =

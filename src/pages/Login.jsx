@@ -8,8 +8,6 @@ import { auth } from "../firebase";
 
 import { useNavigate } from "react-router-dom";
 
-import toast from "react-hot-toast";
-
 export default function Login() {
 
   const navigate =
@@ -21,33 +19,56 @@ export default function Login() {
   const [password, setPassword] =
     useState("");
 
+  const [error, setError] =
+    useState("");
+
   const [loading, setLoading] =
     useState(false);
 
   const login = async () => {
 
+    setError("");
+
     try {
 
       setLoading(true);
 
-      await signInWithEmailAndPassword(
-        auth,
-        email,
-        password
-      );
+      const user =
+        await signInWithEmailAndPassword(
+          auth,
+          email.trim(),
+          password.trim()
+        );
 
-      toast.success(
-        "تم تسجيل الدخول"
+      console.log(
+        "SUCCESS:",
+        user
       );
 
       navigate("/");
 
     } catch (err) {
 
-      console.log(err);
+      console.log("ERROR:", err);
 
-      toast.error(
-        "بيانات الدخول غير صحيحة"
+      console.log(
+        "CODE:",
+        err.code
+      );
+
+      console.log(
+        "MESSAGE:",
+        err.message
+      );
+
+      alert(
+        err.code +
+        " : " +
+        err.message
+      );
+
+      setError(
+        err.message
       );
     }
 
@@ -88,6 +109,16 @@ export default function Login() {
           }
           className="border p-4 rounded-2xl w-full mb-5"
         />
+
+        {error && (
+
+          <p className="text-red-500 mb-5 break-all">
+
+            {error}
+
+          </p>
+
+        )}
 
         <button
           onClick={login}

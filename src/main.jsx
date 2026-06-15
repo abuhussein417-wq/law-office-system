@@ -1,23 +1,21 @@
-import React from 'react'
+import "./i18n";
+import React from "react";
+import ReactDOM from "react-dom/client";
 
-import ReactDOM from 'react-dom/client'
+import App from "./App";
+import "./index.css";
 
-import App from './App'
-
-import './index.css'
-
-import { Toaster } from 'react-hot-toast'
+import { AuthProvider } from "./context/AuthContext";
+import NotificationProvider from "./context/NotificationContext";
 
 ReactDOM.createRoot(
-  document.getElementById('root')
+  document.getElementById("root")
 ).render(
-
   <React.StrictMode>
-
-    <Toaster position="top-center" />
-
-    <App />
-
+    <AuthProvider>
+      <NotificationProvider>
+        <App />
+      </NotificationProvider>
+    </AuthProvider>
   </React.StrictMode>
-
-)
+);

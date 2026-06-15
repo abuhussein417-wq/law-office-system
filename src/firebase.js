@@ -1,10 +1,51 @@
-// For Firebase JS SDK v7.20.0 and later, measurementId is optional
+import { initializeApp } from "firebase/app";
+
+import {
+  getAuth,
+} from "firebase/auth";
+
+import {
+  getFirestore,
+} from "firebase/firestore";
+
+import {
+  getStorage,
+} from "firebase/storage";
+import {
+  getDoc,
+  setDoc,
+} from "firebase/firestore";
 const firebaseConfig = {
-  apiKey: "AIzaSyD34ZFaoAoFBhsyJguc6Pr3xnySK4sgZIw",
-  authDomain: "law-office-new-c5aa2.firebaseapp.com",
-  projectId: "law-office-new-c5aa2",
-  storageBucket: "law-office-new-c5aa2.firebasestorage.app",
-  messagingSenderId: "283266573245",
-  appId: "1:283266573245:web:402f51fcc9e9b53137a8d4",
-  measurementId: "G-YECNBL3E3Q"
+
+  apiKey:
+    "AIzaSyBcFPYMZqlKXvhtYVJtwU7F6tX23NToPtM",
+
+  authDomain:
+    "law-office-system-95c50.firebaseapp.com",
+
+  projectId:
+    "law-office-system-95c50",
+
+  storageBucket:
+    "law-office-system-95c50.firebasestorage.app",
+
+  messagingSenderId:
+    "934780396244",
+
+  appId:
+    "1:934780396244:web:3995e88eef9e1b95a39141",
 };
+
+const app =
+  initializeApp(firebaseConfig);
+
+export const auth =
+  getAuth(app);
+
+export const db =
+  getFirestore(app);
+
+export const storage =
+  getStorage(app);
+
+export default app;

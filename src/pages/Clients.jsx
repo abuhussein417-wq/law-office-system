@@ -1,303 +1,522 @@
 import { useEffect, useState } from "react";
-
+import { Link } from "react-router-dom";
 import {
   collection,
   addDoc,
   getDocs,
   deleteDoc,
-  doc,
   updateDoc,
+  doc,
+  query,
+  where,
 } from "firebase/firestore";
+import { useTranslation } from "react-i18next";
+import * as XLSX from "xlsx";
+import { saveAs } from "file-saver";
 
-import { db } from "../firebase";
-
-import toast from "react-hot-toast";
+import { db, auth } from "../firebase";
+import { useAuth } from "../context/AuthContext";
+import { logActivity } from "../utils/logActivity";
 
 export default function Clients() {
+  const { permissions } = useAuth();
+  const { t } = useTranslation();
 
-  const [name, setName] =
-    useState("");
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [notes, setNotes] = useState("");
+  const [search, setSearch] = useState("");
+  const [editingId, setEditingId] = useState(null);
+  const [clients, setClients] = useState([]);
 
-  const [phone, setPhone] =
-    useState("");
+  const [selectedClient, setSelectedClient] = useState(null);
+  const [clientCases, setClientCases] = useState([]);
+  const [clientSessions, setClientSessions] = useState([]);
+  const [loadingDetails, setLoadingDetails] = useState(false);
 
-  const [clients, setClients] =
-    useState([]);
+  const clientsRef = collection(db, "clients");
 
-  const [search, setSearch] =
-    useState("");
+  const getClients = async () => {
+    try {
+      const data = await getDocs(clientsRef);
 
-  const [editingId, setEditingId] =
-    useState(null);
-
-  // جلب العملاء
-
-  const fetchClients = async () => {
-
-    const querySnapshot =
-      await getDocs(
-        collection(db, "clients")
+      setClients(
+        data.docs.map((item) => ({
+          ...item.data(),
+          id: item.id,
+        }))
       );
-
-    const data =
-      querySnapshot.docs.map((doc) => ({
-
-        id: doc.id,
-
-        ...doc.data(),
-      }));
-
-    setClients(data);
+    } catch (error) {
+      console.error("Error fetching clients:", error);
+    }
   };
 
   useEffect(() => {
-
-    fetchClients();
-
+    getClients();
   }, []);
 
-  // إضافة عميل
+  const startEdit = (client) => {
+    setEditingId(client.id);
+    setName(client.name);
+    setPhone(client.phone);
+    setNotes(client.notes || "");
+  };
 
-  const addClient = async () => {
+  const resetForm = () => {
+    setEditingId(null);
+    setName("");
+    setPhone("");
+    setNotes("");
+  };
 
-    if (!name || !phone) {
+  const fetchClientCasesAndSessions = async (clientId) => {
+    setLoadingDetails(true);
 
-      toast.error(
-        "أدخل البيانات كاملة"
+    try {
+      const casesQuery = query(
+        collection(db, "cases"),
+        where("clientId", "==", clientId)
       );
 
-      return;
-    }
+      const casesSnap = await getDocs(casesQuery);
 
-    await addDoc(
-      collection(db, "clients"),
-      {
+      const filteredCases = casesSnap.docs.map((item) => ({
+        id: item.id,
+        ...item.data(),
+      }));
+
+      setClientCases(filteredCases);
+
+      if (filteredCases.length === 0) {
+        setClientSessions([]);
+        return;
+      }
+
+      const caseIds = filteredCases.map((item) => item.id);
+      const sessionsQuery = query(
+        collection(db, "sessions"),
+        where("caseId", "in", caseIds.slice(0, 30))
+      );
+
+      const sessionsSnap = await getDocs(sessionsQuery);
+
+      setClientSessions(
+        sessionsSnap.docs.map((item) => ({
+          id: item.id,
+          ...item.data(),
+        }))
+      );
+    } catch (error) {
+      console.error("Error fetching details:", error);
+      setClientSessions([]);
+    } finally {
+      setLoadingDetails(false);
+    }
+  };
+
+const handleClientClick = (client) => {
+  setSelectedClient(client);
+
+  fetchClientCasesAndSessions(client.id);
+
+  logActivity({
+    action: "VIEW_CLIENT",
+    user: auth.currentUser,
+    entityType: "CLIENT",
+    targetId: client.id,
+    targetName: client.name,
+  });
+};
+
+  const addClient = async () => {
+    if (!name || !phone || !permissions?.canAddClients) return;
+
+    try {
+      const clientDoc = await addDoc(clientsRef, {
         name,
         phone,
-      }
-    );
+        notes,
+      });
 
-    setName("");
-
-    setPhone("");
-
-    fetchClients();
-
-    toast.success(
-      "تم إضافة العميل بنجاح"
-    );
+      await logActivity({
+  action: "CREATE_CLIENT",
+  user: auth.currentUser,
+  entityType: "CLIENT",
+  targetId: clientDoc.id,
+  targetName: name,
+   page: "/clients",
+  details: {
+    phone,
+    notes,
+  },
+});
+      resetForm();
+      await getClients();
+    } catch (error) {
+      console.log(error);
+    }
   };
-
-  // حذف عميل
-
-  const deleteClient = async (id) => {
-
-    await deleteDoc(
-      doc(db, "clients", id)
-    );
-
-    fetchClients();
-
-    toast.success(
-      "تم حذف العميل"
-    );
-  };
-
-  // تعديل عميل
-
-  const editClient = (client) => {
-
-    setEditingId(client.id);
-
-    setName(client.name);
-
-    setPhone(client.phone);
-
-    toast(
-      "يمكنك تعديل بيانات العميل الآن"
-    );
-  };
-
-  // حفظ التعديل
 
   const updateClient = async () => {
+    if (!editingId || !permissions?.canEditClients) return;
 
-    await updateDoc(
-      doc(db, "clients", editingId),
-      {
+    try {
+      const clientDoc = doc(db, "clients", editingId);
+
+      await updateDoc(clientDoc, {
         name,
         phone,
-      }
-    );
+        notes,
+      });
 
-    setEditingId(null);
+      await logActivity({
+  action: "UPDATE_CLIENT",
+  user: auth.currentUser,
+  entityType: "CLIENT",
+  targetId: editingId,
+  targetName: name,
+   page: "/clients",
+ details: {
+  clientName: name,
+  phone,
+  notes,
+},
+});
 
-    setName("");
-
-    setPhone("");
-
-    fetchClients();
-
-    toast.success(
-      "تم تحديث العميل"
-    );
+      resetForm();
+      await getClients();
+    } catch (error) {
+      console.log(error);
+    }
   };
 
-  // البحث
+  const deleteClient = async (id) => {
+    if (!permissions?.canDeleteClients) return;
 
-  const filteredClients =
-    clients.filter((client) =>
+    try {
+      const client = clients.find((item) => item.id === id);
+      const clientDoc = doc(db, "clients", id);
 
-      client.name
-        .toLowerCase()
-        .includes(
-          search.toLowerCase()
-        )
+      await deleteDoc(clientDoc);
+
+      await logActivity({
+  action: "DELETE_CLIENT",
+  user: auth.currentUser,
+  entityType: "CLIENT",
+  targetId: id,
+  targetName: client?.name || "",
+   page: "/clients",
+  details: {
+    phone: client?.phone || "",
+  },
+});
+
+      if (selectedClient?.id === id) {
+        setSelectedClient(null);
+      }
+
+      await getClients();
+    } catch (error) {
+      console.log(error);
+    }
+  };
+
+  const exportExcel = () => {
+    const worksheet = XLSX.utils.json_to_sheet(
+      clients.map((client) => ({
+        "اسم العميل": client.name || "",
+        "رقم الهاتف": client.phone || "",
+        "ملاحظات": client.notes || "",
+      }))
     );
 
+    const workbook = XLSX.utils.book_new();
+
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Clients");
+
+    const excelBuffer = XLSX.write(workbook, {
+      bookType: "xlsx",
+      type: "array",
+    });
+
+    const data = new Blob([excelBuffer], {
+      type:
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;charset=UTF-8",
+    });
+logActivity({
+  action: "EXPORT_CLIENTS",
+  user: auth.currentUser,
+  entityType: "CLIENT",
+  targetName: "Clients Excel"
+});
+    saveAs(data, "clients.xlsx");
+  };
+
+  const filteredClients = clients.filter((client) =>
+    client.name?.toLowerCase().includes(search.toLowerCase())
+  );
+
   return (
+    <div className="p-4 md:p-10" dir="rtl">
+      <div className="flex flex-col lg:flex-row lg:justify-between lg:items-center gap-6 mb-10">
+        <h1 className="text-4xl font-bold">👨‍💼 {t("clients")}</h1>
 
-    <div>
+        <div className="flex flex-wrap gap-4">
+          <button
+            type="button"
+            onClick={exportExcel}
+            className="bg-green-600 text-white px-6 py-3 rounded-2xl hover:bg-green-700 transition"
+          >
+            📊 Excel
+          </button>
 
-      <h1 className="text-4xl font-bold mb-8">
+          <div className="bg-black text-white px-6 py-3 rounded-2xl">
+            {t("clientsCount")}: {clients.length}
+          </div>
+        </div>
+      </div>
 
-        العملاء 👨‍⚖️
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 mb-10">
+        <div className="bg-blue-100 p-6 rounded-3xl shadow">
+          <h2 className="text-xl font-bold mb-2">
+            👨‍💼 {t("totalClients")}
+          </h2>
+          <p className="text-5xl font-bold text-blue-900">{clients.length}</p>
+        </div>
 
-      </h1>
+        <div className="bg-green-100 p-6 rounded-3xl shadow">
+          <h2 className="text-xl font-bold mb-2">🔍 {t("searchResults")}</h2>
+          <p className="text-5xl font-bold text-green-900">
+            {filteredClients.length}
+          </p>
+        </div>
 
-      {/* Add Client */}
+        <div className="bg-yellow-100 p-6 rounded-3xl shadow">
+          <h2 className="text-xl font-bold mb-2">📞 {t("phoneNumbers")}</h2>
+          <p className="text-5xl font-bold text-yellow-900">
+            {clients.filter((client) => client.phone).length}
+          </p>
+        </div>
+      </div>
 
-      <div className="bg-white dark:bg-gray-800 p-6 rounded-2xl shadow mb-10">
-
-        <div className="grid md:grid-cols-2 gap-4">
+      {(permissions?.canAddClients || permissions?.canEditClients) && (
+        <div className="bg-white dark:bg-gray-900 p-8 rounded-3xl shadow border mb-10">
+          <h3 className="text-xl font-bold mb-4 text-gray-700 dark:text-gray-300">
+            {editingId ? t("editClient") : t("addClient")}
+          </h3>
 
           <input
             type="text"
-            placeholder="اسم العميل"
+            placeholder={t("clientName")}
             value={name}
-            onChange={(e) =>
-              setName(e.target.value)
-            }
-            className="border p-4 rounded-xl dark:bg-gray-700"
+            onChange={(event) => setName(event.target.value)}
+            className="border p-4 rounded-2xl w-full mb-5 text-black dark:text-white dark:bg-gray-800"
           />
 
           <input
             type="text"
-            placeholder="رقم الهاتف"
+            placeholder={t("phoneNumber")}
             value={phone}
-            onChange={(e) =>
-              setPhone(e.target.value)
-            }
-            className="border p-4 rounded-xl dark:bg-gray-700"
+            onChange={(event) => setPhone(event.target.value)}
+            className="border p-4 rounded-2xl w-full mb-5 text-black dark:text-white dark:bg-gray-800"
           />
 
+          <textarea
+            placeholder={t("notes") || "ملاحظات"}
+            value={notes}
+            onChange={(event) => setNotes(event.target.value)}
+            className="border p-4 rounded-2xl w-full mb-5 text-black dark:text-white dark:bg-gray-800"
+            rows="3"
+          />
+
+          {editingId ? (
+            <div className="flex gap-2">
+              {permissions?.canEditClients && (
+                <button
+                  type="button"
+                  onClick={updateClient}
+                  className="bg-blue-500 text-white px-8 py-4 rounded-2xl hover:bg-blue-600"
+                >
+                  {t("updateClient")}
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={resetForm}
+                className="bg-gray-400 text-white px-8 py-4 rounded-2xl"
+              >
+                {t("cancel")}
+              </button>
+            </div>
+          ) : (
+            permissions?.canAddClients && (
+              <button
+                type="button"
+                onClick={addClient}
+                className="bg-black dark:bg-white dark:text-black text-white px-8 py-4 rounded-2xl"
+              >
+                {t("addClient")}
+              </button>
+            )
+          )}
         </div>
+      )}
 
-        {editingId ? (
+      <input
+        type="text"
+        placeholder={t("searchClient")}
+        value={search}
+        onChange={(event) => setSearch(event.target.value)}
+        className="border p-4 rounded-2xl w-full mb-10 text-black dark:text-white dark:bg-gray-800"
+      />
 
-          <button
-            onClick={updateClient}
-            className="bg-green-600 text-white px-6 py-3 rounded-xl mt-6"
-          >
-
-            حفظ التعديل
-
-          </button>
-
-        ) : (
-
-          <button
-            onClick={addClient}
-            className="bg-blue-600 text-white px-6 py-3 rounded-xl mt-6"
-          >
-
-            إضافة عميل
-
-          </button>
-
-        )}
-
-      </div>
-
-      {/* Search */}
-
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-8">
-
-        <input
-          type="text"
-          placeholder="بحث عن عميل..."
-          value={search}
-          onChange={(e) =>
-            setSearch(e.target.value)
-          }
-          className="border p-4 rounded-xl w-full md:w-96 dark:bg-gray-700"
-        />
-
-        <div className="bg-blue-600 text-white px-6 py-4 rounded-2xl text-lg font-bold">
-
-          عدد العملاء:
-          {" "}
-          {clients.length}
-
-        </div>
-
-      </div>
-
-      {/* Clients List */}
-
-      <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         {filteredClients.map((client) => (
-
           <div
             key={client.id}
-            className="bg-white dark:bg-gray-800 p-6 rounded-2xl shadow"
+            className="bg-white dark:bg-gray-900 rounded-3xl shadow border border-gray-100 dark:border-gray-800 hover:shadow-xl transition overflow-hidden"
           >
+            <div
+              onClick={() => handleClientClick(client)}
+              className="p-6 cursor-pointer"
+            >
+              <h2 className="text-2xl font-bold mb-3 dark:text-white">
+                👤 {client.name}
+              </h2>
 
-            <h2 className="text-2xl font-bold mb-4">
+              <p className="mb-2 dark:text-gray-300">📞 {client.phone}</p>
 
-              {client.name}
+              {client.notes && (
+                <p className="text-gray-600 dark:text-gray-400 text-sm mb-3">
+                  📝 ملاحظات: {client.notes}
+                </p>
+              )}
 
-            </h2>
+              <div className="flex gap-3 flex-wrap mt-4">
+                {permissions?.canEditClients && (
+                  <button
+                    type="button"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      startEdit(client);
+                    }}
+                    className="bg-blue-500 text-white px-5 py-2 rounded-xl hover:bg-blue-600 transition"
+                  >
+                    {t("edit")}
+                  </button>
+                )}
 
-            <p className="mb-6">
+                <Link
+  to={`/client/${client.id}`}
+  onClick={(event) => {
+    event.stopPropagation();
 
-              📞 {client.phone}
+    logActivity({
+      action: "OPEN_CLIENT_PROFILE",
+      user: auth.currentUser,
+      entityType: "CLIENT",
+      targetId: client.id,
+      targetName: client.name,
+      page: "/clients",
+    });
+  }}
+  className="bg-green-600 text-white px-5 py-2 rounded-xl"
+>
+  👁️ عرض الملف
+</Link>
 
-            </p>
+                {permissions?.canDeleteClients && (
+                  <button
+                    type="button"
+                    onClick={(event) => {
+                      event.stopPropagation();
 
-            <div className="flex gap-3">
-
-              <button
-                onClick={() =>
-                  editClient(client)
-                }
-                className="bg-yellow-500 text-white px-4 py-2 rounded-xl"
-              >
-
-                تعديل
-
-              </button>
-
-              <button
-                onClick={() =>
-                  deleteClient(client.id)
-                }
-                className="bg-red-500 text-white px-4 py-2 rounded-xl"
-              >
-
-                حذف
-
-              </button>
-
+                      if (window.confirm(t("deleteClientConfirmation"))) {
+                        deleteClient(client.id);
+                      }
+                    }}
+                    className="bg-red-500 text-white px-5 py-2 rounded-xl hover:bg-red-600 transition"
+                  >
+                    {t("delete")}
+                  </button>
+                )}
+              </div>
             </div>
 
+            {selectedClient?.id === client.id && (
+              <div className="border-t p-6 bg-gray-50 dark:bg-gray-800">
+                {loadingDetails ? (
+                  <p className="text-center text-gray-500">
+                    ⏳ جاري التحميل...
+                  </p>
+                ) : (
+                  <>
+                    <h3 className="text-xl font-bold mb-3 dark:text-white">
+                      ⚖️ قضايا العميل
+                    </h3>
+
+                    {clientCases.length === 0 ? (
+                      <p className="text-gray-500 text-sm">لا توجد قضايا</p>
+                    ) : (
+                      clientCases.map((item) => (
+                        <div
+                          key={item.id}
+                          className="bg-white dark:bg-gray-700 p-3 rounded-xl mb-2 shadow-sm text-sm dark:text-white"
+                        >
+                          <p>
+                            <strong>رقم القضية:</strong> {item.caseNumber}
+                          </p>
+                          <p>
+                            <strong>النوع:</strong> {item.caseType}
+                          </p>
+                          <p>
+                            <strong>المحكمة:</strong> {item.court}
+                          </p>
+                          <p>
+                            <strong>الحالة:</strong> {item.status}
+                          </p>
+                        </div>
+                      ))
+                    )}
+
+                    <h3 className="text-xl font-bold mt-4 mb-3 dark:text-white">
+                      🗓️ الجلسات
+                    </h3>
+
+                    {clientSessions.length === 0 ? (
+                      <p className="text-gray-500 text-sm">لا توجد جلسات</p>
+                    ) : (
+                      clientSessions.map((item) => (
+                        <div
+                          key={item.id}
+                          className="bg-white dark:bg-gray-700 p-3 rounded-xl mb-2 shadow-sm text-sm dark:text-white"
+                        >
+                          <p>
+                            <strong>قضية:</strong> {item.caseNumber}
+                          </p>
+                          <p>
+                            <strong>التاريخ:</strong> {item.date} - {item.time}
+                          </p>
+                          <p>
+                            <strong>الحالة:</strong> {item.status}
+                          </p>
+
+                          {item.notes && (
+                            <p>
+                              <strong>ملاحظات:</strong> {item.notes}
+                            </p>
+                          )}
+                        </div>
+                      ))
+                    )}
+                  </>
+                )}
+              </div>
+            )}
           </div>
-
         ))}
-
       </div>
-
     </div>
   );
 }

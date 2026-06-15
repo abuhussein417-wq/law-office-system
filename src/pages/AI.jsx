@@ -1,184 +1,298 @@
 import { useState } from "react";
 
-import OpenAI from "openai";
+import {
+  collection,
+  addDoc,
+} from "firebase/firestore";
 
-import jsPDF from "jspdf";
-
-import html2canvas from "html2canvas";
-
-const openai = new OpenAI({
-
-  apiKey:
-    import.meta.env.VITE_OPENAI_API_KEY,
-
-  dangerouslyAllowBrowser: true,
-});
+import {
+  db,
+  auth,
+} from "../firebase";
+import { useTranslation } from "react-i18next";
+import i18n from "../i18n";
 
 export default function AI() {
 
-  const [text, setText] =
+  const { t } = useTranslation();
+
+const [taskType, setTaskType] =
+  useState("question");
+
+  const [question, setQuestion] =
     useState("");
 
-  const [result, setResult] =
+  const [answer, setAnswer] =
     useState("");
 
   const [loading, setLoading] =
     useState(false);
 
-  // توليد المذكرة
+  const askAI =
+    async () => {
 
-  const generateText = async () => {
-
-    if (!text) return;
-
-    try {
+      if (!question)
+        return;
 
       setLoading(true);
 
-      const completion =
-        await openai.chat.completions.create({
-
-          model: "gpt-3.5-turbo",
-
-          messages: [
-
-            {
-              role: "system",
-
-              content:
-                "أنت محامي محترف متخصص في كتابة المذكرات القانونية باللغة العربية.",
-            },
-
-            {
-              role: "user",
-
-              content: text,
-            },
-          ],
-        });
-
-      setResult(
-
-        completion.choices[0].message.content
-
+      setAnswer(
+        "⏳ جاري التحليل..."
       );
 
-    } catch (error) {
+      try {
 
-      console.log(error);
+        // جلب الموديلات المجانية
 
-      alert(error.message);
-    }
+        const modelsResponse =
+          await fetch(
+            "https://openrouter.ai/api/v1/models"
+          );
 
-    setLoading(false);
-  };
+        const modelsData =
+          await modelsResponse.json();
 
-  // تحميل PDF
+        const freeModels =
+          modelsData.data.filter(
+            (model) =>
+              model.id.includes(
+                ":free"
+              )
+          );
 
-  const downloadPDF = async () => {
+        let success = false;
 
-    const element =
-      document.getElementById(
-        "pdf-content"
-      );
+        for (const model of freeModels) {
 
-    const canvas =
-      await html2canvas(element);
+          try {
 
-    const imgData =
-      canvas.toDataURL("image/png");
+            console.log(
+              "TRY MODEL:",
+              model.id
+            );
 
-    const pdf =
-      new jsPDF(
-        "p",
-        "mm",
-        "a4"
-      );
+            const response =
+              await fetch(
+                "https://openrouter.ai/api/v1/chat/completions",
+                {
+                  method: "POST",
 
-    const width =
-      pdf.internal.pageSize.getWidth();
+                  headers: {
 
-    const height =
-      (canvas.height * width) /
-      canvas.width;
+                    "Content-Type":
+                      "application/json",
 
-    pdf.addImage(
-      imgData,
-      "PNG",
-      0,
-      0,
-      width,
-      height
-    );
+                    Authorization:
+                      `Bearer ${import.meta.env.VITE_OPENROUTER_API_KEY}`,
 
-    pdf.save("memo.pdf");
-  };
+                    "HTTP-Referer":
+                      "http://localhost:5173",
+
+                    "X-Title":
+                      "Law Office System",
+                  },
+
+                  body:
+                    JSON.stringify({
+
+                      model:
+                        model.id,
+
+                      messages: [
+
+                        {
+                          role:
+                            "system",
+
+                          content: `
+أنت مستشار قانوني احترافي.
+
+المهمة الحالية:
+${taskType}
+
+تقوم بـ:
+
+- تحليل القضايا
+- صياغة العقود
+- إعداد المذكرات القانونية
+- كتابة الإنذارات
+- تلخيص الملفات القانونية
+
+أجب بشكل منظم واحترافي.
+`,
+                        },
+
+                        {
+                          role:
+                            "user",
+
+                          content:
+                            question,
+                        },
+                      ],
+                    }),
+                }
+              );
+
+            const data =
+              await response.json();
+
+            console.log(data);
+
+            if (
+              data.choices
+            ) {
+
+              const aiResponse =
+                data.choices[0]
+                  .message.content;
+
+              setAnswer(
+                aiResponse
+              );
+
+              // حفظ داخل Firebase
+
+              await addDoc(
+                collection(
+                  db,
+                  "ai_history"
+                ),
+                {
+                  question,
+
+                  answer:
+                    aiResponse,
+
+                  model:
+                    model.id,
+
+                  createdAt:
+                    new Date(),
+
+                  user:
+                    auth.currentUser
+                      ?.email ||
+                    "Unknown",
+                }
+              );
+
+              success = true;
+
+              break;
+            }
+
+          } catch (error) {
+
+            console.log(error);
+          }
+        }
+
+        if (!success) {
+
+          setAnswer(
+            "❌ لا توجد موديلات مجانية متاحة حاليًا."
+          );
+        }
+
+      } catch (error) {
+
+        console.log(error);
+
+        setAnswer(
+          "حدث خطأ أثناء الاتصال"
+        );
+      }
+
+      setLoading(false);
+    };
 
   return (
 
-    <div>
+    <div
+      className="p-10"
+dir={
+  i18n.language === "ar"
+    ? "rtl"
+    : "ltr"
+}    >
 
-      <h1 className="text-4xl font-bold mb-8">
+      <h1 className="text-5xl font-bold mb-10">
 
-        المساعد الذكي ⚖️🤖
-
+🤖 {t("legalAI")}
       </h1>
 
-      {/* Input */}
+      <div className="bg-white dark:bg-gray-900 p-10 rounded-3xl shadow">
+  
 
-      <div className="bg-white dark:bg-gray-800 p-6 rounded-2xl shadow mb-8">
 
         <textarea
-          rows="8"
-          placeholder="اكتب تفاصيل القضية..."
-          value={text}
+          placeholder={t("writeYourLegalQuestion")}
+          value={question}
           onChange={(e) =>
-            setText(e.target.value)
+            setQuestion(
+              e.target.value
+            )
           }
-          className="border p-4 rounded-xl w-full dark:bg-gray-700"
+          className="border p-5 rounded-2xl w-full h-40 mb-5 text-black"
         />
 
         <button
-          onClick={generateText}
+          onClick={askAI}
           disabled={loading}
-          className="bg-blue-600 text-white px-6 py-3 rounded-xl mt-6"
+          className="bg-black text-white px-8 py-4 rounded-2xl"
         >
 
           {loading
-            ? "جاري التوليد..."
-            : "توليد مذكرة"}
+  ? t("analyzing")
+  : t("send")}
 
         </button>
 
+       {answer && (
+
+  <div className="mt-6">
+
+    <button
+      onClick={() =>
+        navigator.clipboard.writeText(
+          answer
+        )
+      }
+      className="
+        mb-4
+        bg-blue-600
+        text-white
+        px-5
+        py-2
+        rounded-xl
+      "
+    >
+      📋 {t("copy")}
+    </button>
+
+    <div
+      className="
+        bg-gray-100
+        dark:bg-black
+        p-6
+        rounded-2xl
+        whitespace-pre-wrap
+      "
+    >
+      {answer}
+    </div>
+
+  </div>
+
+)}
+
+          
+
+          
+        
+
       </div>
-
-      {/* Result */}
-
-      {result && (
-
-        <div>
-
-          <div
-            id="pdf-content"
-            className="bg-white dark:bg-gray-800 p-6 rounded-2xl shadow whitespace-pre-line leading-8 mb-6"
-          >
-
-            {result}
-
-          </div>
-
-          <button
-            onClick={downloadPDF}
-            className="bg-red-600 text-white px-6 py-3 rounded-xl"
-          >
-
-            تحميل PDF 📄
-
-          </button>
-
-        </div>
-
-      )}
 
     </div>
   );

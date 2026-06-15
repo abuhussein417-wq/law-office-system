@@ -4,9 +4,15 @@ import {
   signInWithEmailAndPassword,
 } from "firebase/auth";
 
-import { auth } from "../firebase";
+import {
+  useNavigate,
+} from "react-router-dom";
 
-import { useNavigate } from "react-router-dom";
+import {
+  auth,
+} from "../firebase";
+
+import logo from "../assets/logo.png";
 
 export default function Login() {
 
@@ -22,82 +28,71 @@ export default function Login() {
   const [error, setError] =
     useState("");
 
-  const [loading, setLoading] =
-    useState(false);
+  const login =
+    async () => {
 
-  const login = async () => {
+      try {
 
-    setError("");
+        const user =
+          await signInWithEmailAndPassword(
+            auth,
+            email,
+            password
+          );
 
-    try {
-
-      setLoading(true);
-
-      const user =
-        await signInWithEmailAndPassword(
-          auth,
-          email.trim(),
-          password.trim()
+        console.log(
+          "SUCCESS:",
+          user
         );
 
-      console.log(
-        "SUCCESS:",
-        user
-      );
+        navigate(
+          "/dashboard"
+        );
 
-      navigate("/");
+      } catch (err) {
 
-    } catch (err) {
+        console.log(err);
 
-      console.log("ERROR:", err);
-
-      console.log(
-        "CODE:",
-        err.code
-      );
-
-      console.log(
-        "MESSAGE:",
-        err.message
-      );
-
-      alert(
-        err.code +
-        " : " +
-        err.message
-      );
-
-      setError(
-        err.message
-      );
-    }
-
-    setLoading(false);
-  };
+        setError(
+          "بيانات الدخول غير صحيحة"
+        );
+      }
+    };
 
   return (
 
-    <div
-      className="flex justify-center items-center min-h-screen bg-gray-100"
-      dir="rtl"
-    >
+    <div className="flex justify-center items-center min-h-screen bg-gray-100">
 
-      <div className="bg-white p-10 rounded-3xl shadow-xl w-full max-w-md">
+      <div className="bg-white p-10 rounded-3xl shadow max-w-lg w-full">
 
-        <h1 className="text-5xl font-bold text-center mb-10">
+        <div className="text-center mb-8">
 
-          ⚖️ مكتب المحاماة
+          <img
+            src={logo}
+            alt="LMS"
+            className="w-48 mx-auto mb-6 object-contain"
+          />
 
-        </h1>
+          <p className="text-2xl font-bold mt-2">
+             Law Management System
+            </p>
+
+        <p className="text-gray-500 font-bold mt-2">
+           نظام إدارة القضايا ومكاتب المحاماة
+          </p>
+
+        </div>
 
         <input
           type="email"
           placeholder="البريد الإلكتروني"
           value={email}
           onChange={(e) =>
-            setEmail(e.target.value)
+            setEmail(
+              e.target.value
+            )
           }
-          className="border p-4 rounded-2xl w-full mb-5"
+          className="border p-5 rounded-2xl w-full mb-5"
         />
 
         <input
@@ -105,14 +100,16 @@ export default function Login() {
           placeholder="كلمة المرور"
           value={password}
           onChange={(e) =>
-            setPassword(e.target.value)
+            setPassword(
+              e.target.value
+            )
           }
-          className="border p-4 rounded-2xl w-full mb-5"
+          className="border p-5 rounded-2xl w-full mb-5"
         />
 
         {error && (
 
-          <p className="text-red-500 mb-5 break-all">
+          <p className="text-red-500 mb-5 text-center">
 
             {error}
 
@@ -122,13 +119,21 @@ export default function Login() {
 
         <button
           onClick={login}
-          disabled={loading}
-          className="bg-black text-white w-full py-4 rounded-2xl text-xl"
+          className="bg-black text-white w-full py-5 rounded-2xl font-bold"
         >
 
-          {loading
-            ? "جاري الدخول..."
-            : "تسجيل الدخول"}
+          تسجيل الدخول
+
+        </button>
+
+        <button
+          onClick={() =>
+            navigate("/register")
+          }
+          className="mt-4 w-full border py-4 rounded-2xl hover:bg-gray-100"
+        >
+
+          ➕ إنشاء مستخدم جديد
 
         </button>
 

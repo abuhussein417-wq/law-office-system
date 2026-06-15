@@ -1,149 +1,107 @@
-import {
-  Outlet,
-  Link,
-  useLocation,
-} from "react-router-dom";
-
-import {
-  LayoutDashboard,
-  Users,
-  Scale,
-  Calendar,
-  Bot,
-  LogOut,
-} from "lucide-react";
-
-import {
-  signOut,
-} from "firebase/auth";
-
-import { auth } from "../firebase";
-
-import toast from "react-hot-toast";
-
+import { useState } from "react";
+import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
+import Notifications from "./Notifications";
 export default function Layout() {
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const location = useLocation();
+  const navigate = useNavigate();
+  const { user, hasPermission, logout } = useAuth();
 
-  const location =
-    useLocation();
-
-  // تسجيل الخروج
-
-  const logout = async () => {
-
-    await signOut(auth);
-
-    toast.success(
-      "تم تسجيل الخروج"
-    );
+  const handleLogout = async () => {
+    await logout();
+    navigate("/login");
   };
 
-  const links = [
+  const menuItems = [
+    { path: "/dashboard", icon: "📊", label: "لوحة التحكم" },
+    { path: "/clients", icon: "👨‍💼", label: "العملاء", permission: "canViewClients" },
+    { path: "/cases", icon: "⚖️", label: "القضايا", permission: "canViewCases" },
+    { path: "/sessions", icon: "📅", label: "الجلسات", permission: "canViewSessions" },
+    { path: "/tasks", icon: "✅", label: "المهام", permission: "canViewTasks" },
+    { path: "/kanban", icon: "📋", label: "لوحة المهام", permission: "canViewTasks" },
+    { path: "/analytics", icon: "📈", label: "التحليلات", permission: "canViewMoney" },
+    { path: "/money", icon: "💰", label: "النظام المالي", permission: "canViewMoney" },
+    { path: "/search", icon: "🔍", label: "البحث" },
+    { path: "/calendar", icon: "🗓️", label: "التقويم" },
+    { path: "/casefiles", icon: "📁", label: "ملفات القضايا", permission: "canViewCases" },
+    { path: "/ai", icon: "🤖", label: "المساعد الذكي" },
+    { path: "/ai-history", icon: "🧠", label: "سجل الذكاء الاصطناعي" },
+    { path: "/users", icon: "👥", label: "المستخدمون", permission: "canViewUsers" },
+    { path: "/activity-logs", icon: "📜", label: "سجل العمليات", permission: "canViewActivityLogs" },
+    { path: "/backup", icon: "💾", label: "النسخ الاحتياطي", permission: "canViewBackup" },
+   {
+  path: "/Reportspage",
+  icon: "📋",
+  label: "التقارير",
+  permission: "canViewMoney"
 
-    {
-      name: "الرئيسية",
-      path: "/",
-      icon:
-        <LayoutDashboard size={20} />,
-    },
-
-    {
-      name: "العملاء",
-      path: "/clients",
-      icon:
-        <Users size={20} />,
-    },
-
-    {
-      name: "القضايا",
-      path: "/cases",
-      icon:
-        <Scale size={20} />,
-    },
-
-    {
-      name: "الجلسات",
-      path: "/sessions",
-      icon:
-        <Calendar size={20} />,
-    },
-
-    {
-      name: "المساعد الذكي",
-      path: "/ai",
-      icon:
-        <Bot size={20} />,
-    },
+  
+},
+   {
+  name: "سجل التدقيق",
+  path: "/audit-logs",
+  icon: "📜",
+}
   ];
 
   return (
+    <div dir="rtl" className="flex h-screen bg-gray-100 dark:bg-gray-950">
+      <aside className={`fixed md:relative top-0 right-0 z-50 h-full w-72 bg-white dark:bg-gray-900 shadow-lg flex flex-col overflow-y-auto transition-transform duration-300 ${sidebarOpen ? "translate-x-0" : "translate-x-full md:translate-x-0"}`}>
+        <div>
+          <div className="p-6 text-center border-b relative">
+            <div className="text-5xl mb-2">⚖️</div>
+            <h1 className="font-bold text-xl text-indigo-600">المحامي الذكي</h1>
+            <button onClick={() => setSidebarOpen(false)} className="md:hidden absolute top-4 left-4 text-xl">✕</button>
+          </div>
 
-    <div
-      className="flex min-h-screen bg-gray-100 dark:bg-gray-900"
-      dir="rtl"
-    >
+          <nav className="p-4 space-y-2">
+            {menuItems
+              .filter((item) => !item.permission || hasPermission(item.permission))
+              .map((item) => {
+                const isActive = location.pathname === item.path || location.pathname.startsWith(item.path + "/");
+                return (
+                  <Link
+                    key={item.path}
+                    to={item.path}
+                    onClick={() => setSidebarOpen(false)}
+                    className={`flex items-center gap-3 p-3 rounded-xl transition-all ${
+                      isActive ? "bg-indigo-600 text-white" : "hover:bg-gray-100 dark:hover:bg-gray-800 dark:text-gray-300"
+                    }`}
+                  >
+                    <span>{item.icon}</span>
+                    <span>{item.label}</span>
+                  </Link>
+                );
+              })}
+          </nav>
+        </div>
 
-      {/* Sidebar */}
-
-      <aside className="w-72 bg-white dark:bg-gray-800 shadow-xl p-6 flex flex-col">
-
-        <h1 className="text-4xl font-bold mb-10 text-center">
-
-          ⚖️ مكتب المحاماة
-
-        </h1>
-
-        <nav className="flex flex-col gap-4">
-
-          {links.map((link) => (
-
-            <Link
-              key={link.path}
-              to={link.path}
-              className={`flex items-center gap-3 p-4 rounded-2xl transition text-lg
-
-              ${
-                location.pathname ===
-                link.path
-
-                  ? "bg-blue-600 text-white"
-
-                  : "hover:bg-gray-200 dark:hover:bg-gray-700"
-              }`}
-            >
-
-              {link.icon}
-
-              {link.name}
-
-            </Link>
-
-          ))}
-
-        </nav>
-
-        {/* Logout */}
-
-        <button
-          onClick={logout}
-          className="bg-red-500 text-white py-4 rounded-2xl mt-auto flex items-center justify-center gap-2 text-lg"
-        >
-
-          <LogOut size={20} />
-
-          تسجيل الخروج
-
-        </button>
-
+        <div className="p-4 border-t mt-auto dark:border-gray-800">
+          <div className="bg-gray-100 dark:bg-gray-800 p-3 rounded-xl text-center">
+            <p className="text-xs text-gray-500">المستخدم الحالي</p>
+            <p className="font-bold truncate dark:text-white">{user?.email || "مستخدم"}</p>
+          </div>
+          <button
+            onClick={handleLogout}
+            className="mt-3 w-full bg-red-500 hover:bg-red-600 text-white p-3 rounded-xl transition-colors"
+          >
+            🚪 تسجيل الخروج
+          </button>
+        </div>
       </aside>
 
-      {/* Content */}
+      <div className="flex-1 flex flex-col overflow-hidden w-full">
+        <header className="bg-white dark:bg-gray-900 shadow px-6 py-4 flex justify-between items-center">
+          <button onClick={() => setSidebarOpen(true)} className="md:hidden text-2xl dark:text-white">☰</button>
+          <h2 className="font-bold text-lg dark:text-white hidden md:block">نظام إدارة مكتب المحاماة</h2>
+          <Notifications />
+        </header>
 
-      <main className="flex-1 p-10">
-
-        <Outlet />
-
-      </main>
-
+        <main className="flex-1 overflow-y-auto p-6">
+          <Outlet />
+        </main>
+      </div>
     </div>
   );
 }

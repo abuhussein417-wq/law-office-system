@@ -16,6 +16,16 @@ import { db } from "../firebase";
 import { useAuth } from "../context/AuthContext";
 import { logActivity } from "../utils/logActivity";
 
+export const NOTIFICATION_TYPES = {
+  CASE: "CASE",
+  SESSION: "SESSION",
+  TASK: "TASK",
+  MONEY: "MONEY",
+  BACKUP: "BACKUP",
+  SYSTEM: "SYSTEM",
+  GENERAL: "GENERAL",
+};
+
 const NotificationContext = createContext();
 
 export const useNotifications = () => useContext(NotificationContext);
@@ -158,6 +168,10 @@ export const NotificationProvider = ({ children }) => {
     }
   };
 
+  const getNotificationsByType = (type) => {
+    return notifications.filter((n) => n.type === type);
+  };
+
   return (
     <NotificationContext.Provider
       value={{
@@ -168,6 +182,7 @@ export const NotificationProvider = ({ children }) => {
         markAllAsRead,
         deleteNotification,
         deleteAllNotifications,
+        getNotificationsByType,
       }}
     >
       {children}
@@ -181,17 +196,32 @@ export const createNotification = async ({
   type = "GENERAL",
   route = "",
   targetId = "",
+  priority = "normal",
+  createdBy = "",
+  createdById = "",
 }) => {
   if (!userId) return;
 
   try {
     await addDoc(collection(db, "notifications"), {
       userId,
+
       message,
+
       type,
+
+      priority,
+
       route,
+
       targetId,
+
+      createdBy,
+
+      createdById,
+
       read: false,
+
       createdAt: serverTimestamp(),
     });
   } catch (error) {

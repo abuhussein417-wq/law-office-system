@@ -24,7 +24,7 @@ export default function Dashboard() {
   
   const today = useMemo(() => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; }, []);
   const stats = useDashboardStats(data, today);
-  const isArabic = i18n.language === "ar";
+const isArabic = i18n.language.startsWith("ar");
 
   useEffect(() => {
     const collectionsConfig = [
@@ -57,12 +57,48 @@ export default function Dashboard() {
     { title: "الملفات", val: stats.filesCount, color: "text-teal-600", icon: "📁" },
   ], [stats]);
 
-  const sessionStatusData = useMemo(() => [
-    { name: "قادمة", عدد: data.sessions.filter(s => (s.status || "") === "قادمة").length, fill: "#10b981" },
-    { name: "تمت", عدد: data.sessions.filter(s => (s.status || "") === "تمت").length, fill: "#3b82f6" },
-    { name: "مؤجلة", عدد: data.sessions.filter(s => (s.status || "") === "مؤجلة").length, fill: "#f59e0b" },
-  ], [data.sessions]);
+ const sessionStatusData = useMemo(() => {
+  let upcoming = 0;
+  let completed = 0;
+  let postponed = 0;
 
+  for (const s of data.sessions) {
+    switch (s.status) {
+      case "قادمة":
+        upcoming++;
+        break;
+
+      case "تمت":
+        completed++;
+        break;
+
+      case "مؤجلة":
+        postponed++;
+        break;
+
+      default:
+        break;
+    }
+  }
+
+  return [
+    {
+      name: "قادمة",
+      عدد: upcoming,
+      fill: "#10b981",
+    },
+    {
+      name: "تمت",
+      عدد: completed,
+      fill: "#3b82f6",
+    },
+    {
+      name: "مؤجلة",
+      عدد: postponed,
+      fill: "#f59e0b",
+    },
+  ];
+}, [data.sessions]);
   if (!Object.values(loaded).every(v => v)) return <div className="p-10 text-center dark:text-white">🔄 {t("loading")}...</div>;
 
   return (

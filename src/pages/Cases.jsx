@@ -7,6 +7,10 @@ import {
   updateDoc,
   doc,
   serverTimestamp,
+  onSnapshot,
+  query,
+  where,
+  orderBy,
 } from "firebase/firestore";
 import { db, auth } from "../firebase";
 import { useTranslation } from "react-i18next";
@@ -46,50 +50,82 @@ export default function Cases() {
     upcomingSessions: 0,
   });
 
-  const fetchData = async () => {
-    setLoading(true);
-    try {
-      const [casesSnapshot, clientsSnapshot] = await Promise.all([
-        getDocs(collection(db, "cases")),
-        getDocs(collection(db, "clients")),
-      ]);
-
-      const casesData = casesSnapshot.docs.map((doc) => ({
-        ...doc.data(),
-        id: doc.id,
-      }));
-      const clientsData = clientsSnapshot.docs.map((doc) => ({
-        ...doc.data(),
-        id: doc.id,
-      }));
-
-      setCases(casesData);
-      setClientsList(clientsData);
-
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-
-      const upcoming = casesData.filter(
-        (c) => c.sessionDate && new Date(c.sessionDate) >= today
-      ).length;
-      const totalFiles = casesData.reduce((acc, c) => acc + (c.files?.length || 0), 0);
-
-      setStats({
-        casesCount: casesData.length,
-        clientsCount: clientsData.length,
-        filesCount: totalFiles,
-        upcomingSessions: upcoming,
-      });
-    } catch (err) {
-      console.error("Error fetching data:", err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
-    fetchData();
+    setLoading(true);
+
+    // Real-time cases subscription
+    const unsubscribeCases = onSnapshot(
+      query(
+        collection(db, "cases"),
+        orderBy("createdAt", "desc")
+      ),
+      (snapshot) => {
+        const casesData = snapshot.docs.map((doc) => ({
+          ...doc.data(),
+          id: doc.id,
+        }));
+        setCases(casesData);
+
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        const upcoming = casesData.filter(
+          (c) => c.sessionDate && new Date(c.sessionDate) >= today
+        ).length;
+        const totalFiles = casesData.reduce(
+          (acc, c) => acc + (c.files?.length || 0),
+          0
+        );
+
+        setStats((prev) => ({
+          ...prev,
+          casesCount: casesData.length,
+          filesCount: totalFiles,
+          upcomingSessions: upcoming,
+        }));
+      },
+      (error) => {
+        console.error("Error fetching cases:", error);
+        setLoading(false);
+      }
+    );
+
+    // Real-time clients subscription
+    const unsubscribeClients = onSnapshot(
+      query(
+        collection(db, "clients"),
+        orderBy("createdAt", "desc")
+      ),
+      (snapshot) => {
+        const clientsData = snapshot.docs.map((doc) => ({
+          ...doc.data(),
+          id: doc.id,
+        }));
+        setClientsList(clientsData);
+        setStats((prev) => ({
+          ...prev,
+          clientsCount: clientsData.length,
+        }));
+        setLoading(false);
+      },
+      (error) => {
+        console.error("Error fetching clients:", error);
+        setLoading(false);
+      }
+    );
+
+    return () => {
+      unsubscribeCases();
+      unsubscribeClients();
+    };
   }, []);
+
+  const clientsMap = useMemo(() => {
+    return Object.fromEntries(
+      clientsList.map((c) => [c.id, c])
+    );
+  }, [clientsList]);
+
+  const normalizedSearch = search.trim().toLowerCase();
 
   const uniqueStatuses = useMemo(() => {
     const statuses = cases.map((c) => c.status).filter(Boolean);
@@ -98,8 +134,8 @@ export default function Cases() {
 
   const getClientFullName = (caseItem) => {
     if (caseItem.clientId) {
-      const found = clientsList.find((c) => c.id === caseItem.clientId);
-      return found?.name || caseItem.clientName || "";
+      const client = clientsMap[caseItem.clientId];
+      return client?.name || caseItem.clientName || "";
     }
     return caseItem.client || caseItem.clientName || "";
   };
@@ -108,17 +144,19 @@ export default function Cases() {
     return cases.filter((c) => {
       const clientFullName = getClientFullName(c);
       const matchesSearch =
-        clientFullName.toLowerCase().includes(search.toLowerCase()) ||
-        String(c.caseNumber || "").toLowerCase().includes(search.toLowerCase());
+        clientFullName.toLowerCase().includes(normalizedSearch) ||
+        String(c.caseNumber || "")
+          .toLowerCase()
+          .includes(normalizedSearch);
       const matchesStatus = statusFilter === "" || c.status === statusFilter;
       return matchesSearch && matchesStatus;
     });
-  }, [cases, search, statusFilter, clientsList]);
+  }, [cases, normalizedSearch, statusFilter, clientsMap]);
 
   const uploadFiles = async () => {
-    const uploadedFiles = [];
-    for (let i = 0; i < files.length; i++) {
-      const file = files[i];
+    let completed = 0;
+
+    const filePromises = files.map(async (file) => {
       const formData = new FormData();
       formData.append("file", file);
       formData.append("upload_preset", "law-files");
@@ -133,18 +171,22 @@ export default function Cases() {
       const data = await response.json();
       if (!response.ok) throw new Error("فشل رفع الملفات");
 
-      uploadedFiles.push({
+      completed++;
+      setUploadProgress(Math.round((completed / files.length) * 100));
+
+      return {
         name: file.name,
         url: data.secure_url,
         type: file.type,
         uploadedAt: new Date().toISOString(),
-      });
-      setUploadProgress(Math.round(((i + 1) / files.length) * 100));
-    }
-    return uploadedFiles;
+      };
+    });
+
+    return Promise.all(filePromises);
   };
 
   const addCase = async () => {
+    if (actionLoading) return;
     if (files.length > 10) 
       return alert("الحد الأقصى 10 ملفات");
     if (!clientId || !caseNumber) 
@@ -161,7 +203,7 @@ export default function Cases() {
     try {
       setUploading(true);
       const uploadedFiles = files.length > 0 ? await uploadFiles() : [];
-      const selectedClient = clientsList.find((c) => c.id === clientId);
+      const selectedClient = clientsMap[clientId];
 
       const docRef = await addDoc(collection(db, "cases"), {
         clientId,
@@ -206,7 +248,6 @@ export default function Cases() {
 
       alert("✅ تم إضافة القضية وجلسة تمهيدية مرتبطة بها بنجاح");
       clearForm();
-      fetchData();
     } catch (error) {
       console.error(error);
       alert("❌ فشل إضافة القضية");
@@ -217,11 +258,12 @@ export default function Cases() {
   };
 
   const updateCase = async () => {
+    if (actionLoading) return;
     if (!editingId || !clientId) return alert("الرجاء اختيار عميل");
     setActionLoading(true);
     try {
       const caseDoc = doc(db, "cases", editingId);
-      const selectedClient = clientsList.find((c) => c.id === clientId);
+      const selectedClient = clientsMap[clientId];
       
       await updateDoc(caseDoc, {
         clientId,
@@ -236,10 +278,13 @@ export default function Cases() {
         assignedToName: "",
       });
 
-      const sessionsSnapshot = await getDocs(collection(db, "sessions"));
-      const relatedSession = sessionsSnapshot.docs.find(
-        (session) => session.data().caseId === editingId
+      const relatedSessionsSnapshot = await getDocs(
+        query(
+          collection(db, "sessions"),
+          where("caseId", "==", editingId)
+        )
       );
+      const relatedSession = relatedSessionsSnapshot.docs[0];
 
       if (relatedSession) {
   await updateDoc(doc(db, "sessions", relatedSession.id), {
@@ -279,7 +324,6 @@ export default function Cases() {
 
       alert("✅ تم تحديث بيانات القضية بنجاح");
       clearForm();
-      fetchData();
     } catch (error) {
       console.error(error);
       alert("❌ فشل التحديث");
@@ -289,17 +333,20 @@ export default function Cases() {
   };
 
   const deleteCase = async (id) => {
+    if (actionLoading) return;
     if (!window.confirm("هل تريد حذف القضية نهائياً؟")) return;
 
     const caseData = cases.find((item) => item.id === id);
 
     try {
-      const sessionsSnapshot = await getDocs(collection(db, "sessions"));
-      const relatedSessions = sessionsSnapshot.docs.filter(
-        (session) => session.data().caseId === id
+      const relatedSessionsSnapshot = await getDocs(
+        query(
+          collection(db, "sessions"),
+          where("caseId", "==", id)
+        )
       );
 
-      for (const session of relatedSessions) {
+      for (const session of relatedSessionsSnapshot.docs) {
   await logActivity({
     action: "DELETE_SESSION",
     user: auth.currentUser,
@@ -326,7 +373,6 @@ export default function Cases() {
         },
       });
         await deleteDoc(doc(db, "cases", id));
-      fetchData();
       alert("✅ تم حذف القضية والجلسات المرتبطة بها بنجاح");
     } catch (error) {
       console.error(error);

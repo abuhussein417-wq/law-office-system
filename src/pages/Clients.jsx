@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { Link } from "react-router-dom";
 import {
   collection,
@@ -9,6 +9,9 @@ import {
   doc,
   query,
   where,
+  onSnapshot,
+  orderBy,
+  serverTimestamp,
 } from "firebase/firestore";
 import { useTranslation } from "react-i18next";
 import * as XLSX from "xlsx";
@@ -28,31 +31,35 @@ export default function Clients() {
   const [search, setSearch] = useState("");
   const [editingId, setEditingId] = useState(null);
   const [clients, setClients] = useState([]);
+  const [actionLoading, setActionLoading] = useState(false);
 
   const [selectedClient, setSelectedClient] = useState(null);
   const [clientCases, setClientCases] = useState([]);
   const [clientSessions, setClientSessions] = useState([]);
   const [loadingDetails, setLoadingDetails] = useState(false);
 
-  const clientsRef = collection(db, "clients");
-
-  const getClients = async () => {
-    try {
-      const data = await getDocs(clientsRef);
-
-      setClients(
-        data.docs.map((item) => ({
-          ...item.data(),
-          id: item.id,
-        }))
-      );
-    } catch (error) {
-      console.error("Error fetching clients:", error);
-    }
-  };
+  const normalizedSearch = search.trim().toLowerCase();
 
   useEffect(() => {
-    getClients();
+    const unsubscribe = onSnapshot(
+      query(
+        collection(db, "clients"),
+        orderBy("createdAt", "desc")
+      ),
+      (snapshot) => {
+        setClients(
+          snapshot.docs.map((doc) => ({
+            id: doc.id,
+            ...doc.data(),
+          }))
+        );
+      },
+      (error) => {
+        console.error("Error fetching clients:", error);
+      }
+    );
+
+    return () => unsubscribe();
   }, []);
 
   const startEdit = (client) => {
@@ -93,19 +100,40 @@ export default function Clients() {
       }
 
       const caseIds = filteredCases.map((item) => item.id);
-      const sessionsQuery = query(
-        collection(db, "sessions"),
-        where("caseId", "in", caseIds.slice(0, 30))
+
+      // Firestore IN query limit is 30 items
+      if (caseIds.length === 0) {
+        setClientSessions([]);
+        return;
+      }
+
+      // Split into chunks for large case lists
+      const chunks = [];
+      for (let i = 0; i < caseIds.length; i += 30) {
+        chunks.push(caseIds.slice(i, i + 30));
+      }
+
+      // Fetch all chunks in parallel for better performance
+      const snapshots = await Promise.all(
+        chunks.map((chunk) =>
+          getDocs(
+            query(
+              collection(db, "sessions"),
+              where("caseId", "in", chunk)
+            )
+          )
+        )
       );
 
-      const sessionsSnap = await getDocs(sessionsQuery);
-
-      setClientSessions(
-        sessionsSnap.docs.map((item) => ({
+      // Merge all sessions from all chunks
+      const allSessions = snapshots.flatMap((snapshot) =>
+        snapshot.docs.map((item) => ({
           id: item.id,
           ...item.data(),
         }))
       );
+
+      setClientSessions(allSessions);
     } catch (error) {
       console.error("Error fetching details:", error);
       setClientSessions([]);
@@ -130,36 +158,41 @@ const handleClientClick = (client) => {
 
   const addClient = async () => {
     if (!name || !phone || !permissions?.canAddClients) return;
+    if (actionLoading) return;
 
+    setActionLoading(true);
     try {
-      const clientDoc = await addDoc(clientsRef, {
+      const clientDoc = await addDoc(collection(db, "clients"), {
         name,
         phone,
         notes,
+        createdAt: serverTimestamp(),
       });
 
       await logActivity({
-  action: "CREATE_CLIENT",
-  user: auth.currentUser,
-  entityType: "CLIENT",
-  targetId: clientDoc.id,
-  targetName: name,
-   page: "/clients",
-  details: {
-    phone,
-    notes,
-  },
-});
+        action: "CREATE_CLIENT",
+        user: auth.currentUser,
+        entityType: "CLIENT",
+        targetId: clientDoc.id,
+        targetName: name,
+        details: {
+          phone,
+          notes,
+        },
+      });
       resetForm();
-      await getClients();
     } catch (error) {
-      console.log(error);
+      console.error(error);
+    } finally {
+      setActionLoading(false);
     }
   };
 
   const updateClient = async () => {
     if (!editingId || !permissions?.canEditClients) return;
+    if (actionLoading) return;
 
+    setActionLoading(true);
     try {
       const clientDoc = doc(db, "clients", editingId);
 
@@ -170,29 +203,30 @@ const handleClientClick = (client) => {
       });
 
       await logActivity({
-  action: "UPDATE_CLIENT",
-  user: auth.currentUser,
-  entityType: "CLIENT",
-  targetId: editingId,
-  targetName: name,
-   page: "/clients",
- details: {
-  clientName: name,
-  phone,
-  notes,
-},
-});
+        action: "UPDATE_CLIENT",
+        user: auth.currentUser,
+        entityType: "CLIENT",
+        targetId: editingId,
+        targetName: name,
+        details: {
+          phone,
+          notes,
+        },
+      });
 
       resetForm();
-      await getClients();
     } catch (error) {
-      console.log(error);
+      console.error(error);
+    } finally {
+      setActionLoading(false);
     }
   };
 
   const deleteClient = async (id) => {
     if (!permissions?.canDeleteClients) return;
+    if (actionLoading) return;
 
+    setActionLoading(true);
     try {
       const client = clients.find((item) => item.id === id);
       const clientDoc = doc(db, "clients", id);
@@ -200,28 +234,27 @@ const handleClientClick = (client) => {
       await deleteDoc(clientDoc);
 
       await logActivity({
-  action: "DELETE_CLIENT",
-  user: auth.currentUser,
-  entityType: "CLIENT",
-  targetId: id,
-  targetName: client?.name || "",
-   page: "/clients",
-  details: {
-    phone: client?.phone || "",
-  },
-});
+        action: "DELETE_CLIENT",
+        user: auth.currentUser,
+        entityType: "CLIENT",
+        targetId: id,
+        targetName: client?.name || "",
+        details: {
+          phone: client?.phone || "",
+        },
+      });
 
       if (selectedClient?.id === id) {
         setSelectedClient(null);
       }
-
-      await getClients();
     } catch (error) {
-      console.log(error);
+      console.error(error);
+    } finally {
+      setActionLoading(false);
     }
   };
 
-  const exportExcel = () => {
+  const exportExcel = async () => {
     const worksheet = XLSX.utils.json_to_sheet(
       clients.map((client) => ({
         "اسم العميل": client.name || "",
@@ -243,18 +276,30 @@ const handleClientClick = (client) => {
       type:
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;charset=UTF-8",
     });
-logActivity({
-  action: "EXPORT_CLIENTS",
-  user: auth.currentUser,
-  entityType: "CLIENT",
-  targetName: "Clients Excel"
-});
+
+    await logActivity({
+      action: "EXPORT_CLIENTS_EXCEL",
+      user: auth.currentUser,
+      entityType: "CLIENT",
+      targetName: "Clients Excel",
+    });
+
     saveAs(data, "clients.xlsx");
   };
 
-  const filteredClients = clients.filter((client) =>
-    client.name?.toLowerCase().includes(search.toLowerCase())
-  );
+  const filteredClients = useMemo(() => {
+    return clients.filter((client) =>
+      client.name?.toLowerCase().includes(normalizedSearch)
+    );
+  }, [clients, normalizedSearch]);
+
+  const clientStats = useMemo(() => {
+    return {
+      total: clients.length,
+      filtered: filteredClients.length,
+      withPhone: clients.filter((client) => client.phone).length,
+    };
+  }, [clients, filteredClients]);
 
   return (
     <div className="p-4 md:p-10" dir="rtl">
@@ -281,20 +326,20 @@ logActivity({
           <h2 className="text-xl font-bold mb-2">
             👨‍💼 {t("totalClients")}
           </h2>
-          <p className="text-5xl font-bold text-blue-900">{clients.length}</p>
+          <p className="text-5xl font-bold text-blue-900">{clientStats.total}</p>
         </div>
 
         <div className="bg-green-100 p-6 rounded-3xl shadow">
           <h2 className="text-xl font-bold mb-2">🔍 {t("searchResults")}</h2>
           <p className="text-5xl font-bold text-green-900">
-            {filteredClients.length}
+            {clientStats.filtered}
           </p>
         </div>
 
         <div className="bg-yellow-100 p-6 rounded-3xl shadow">
           <h2 className="text-xl font-bold mb-2">📞 {t("phoneNumbers")}</h2>
           <p className="text-5xl font-bold text-yellow-900">
-            {clients.filter((client) => client.phone).length}
+            {clientStats.withPhone}
           </p>
         </div>
       </div>
@@ -335,9 +380,10 @@ logActivity({
                 <button
                   type="button"
                   onClick={updateClient}
-                  className="bg-blue-500 text-white px-8 py-4 rounded-2xl hover:bg-blue-600"
+                  disabled={actionLoading}
+                  className="bg-blue-500 text-white px-8 py-4 rounded-2xl hover:bg-blue-600 disabled:opacity-50"
                 >
-                  {t("updateClient")}
+                  {actionLoading ? "جاري الحفظ..." : t("updateClient")}
                 </button>
               )}
 
@@ -354,9 +400,10 @@ logActivity({
               <button
                 type="button"
                 onClick={addClient}
-                className="bg-black dark:bg-white dark:text-black text-white px-8 py-4 rounded-2xl"
+                disabled={actionLoading}
+                className="bg-black dark:bg-white dark:text-black text-white px-8 py-4 rounded-2xl disabled:opacity-50"
               >
-                {t("addClient")}
+                {actionLoading ? "جاري الحفظ..." : t("addClient")}
               </button>
             )
           )}
@@ -436,7 +483,8 @@ logActivity({
                         deleteClient(client.id);
                       }
                     }}
-                    className="bg-red-500 text-white px-5 py-2 rounded-xl hover:bg-red-600 transition"
+                    disabled={actionLoading}
+                    className="bg-red-500 text-white px-5 py-2 rounded-xl hover:bg-red-600 transition disabled:opacity-50"
                   >
                     {t("delete")}
                   </button>

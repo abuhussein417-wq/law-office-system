@@ -93,7 +93,7 @@ export default function Search() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-100 dark:bg-gray-950 p-6" dir={i18n.language.startsWith("ar") ? "rtl" : "ltr"}>
+    <div className="min-h-screen bg-gray-100 dark:bg-gray-950 p-6" dir="rtl">
       <div className="max-w-5xl mx-auto">
         <h1 className="text-3xl font-bold text-center mb-6 dark:text-white">🔍 {t("globalSearch")}</h1>
         <div className="bg-white dark:bg-gray-900 rounded-2xl p-5 shadow mb-6">

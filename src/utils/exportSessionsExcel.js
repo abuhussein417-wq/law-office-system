@@ -5,8 +5,8 @@ export const exportSessionsExcel = (sessions) => {
 
   const data = sessions.map((item) => ({
 
-    "اسم العميل":
-      item.client || "",
+ "اسم العميل":
+  item.clientName || item.client || "",
 
     "رقم القضية":
       item.caseNumber || "",
@@ -16,6 +16,9 @@ export const exportSessionsExcel = (sessions) => {
 
     "تاريخ الجلسة":
       item.date || item.sessionDate || "",
+
+      "الوقت":
+  item.time || "",
 
     "الحالة":
       item.status || "",

@@ -136,7 +136,7 @@ await addDoc(collection(db, "activity_logs"), {
   return (
     <div
       className="p-4 md:p-10"
-      dir={i18n.language === "ar" ? "rtl" : "ltr"}
+      dir="rtl"
     >
       <h1 className="text-5xl font-bold mb-10">💾 {t("backup")}</h1>
 

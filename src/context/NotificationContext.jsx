@@ -19,6 +19,7 @@ import {
   writeBatch,
   getDocs,
 } from "firebase/firestore";
+import i18next from "i18next";
 import { db } from "../firebase";
 import { useAuth } from "../context/AuthContext";
 import { logActivity } from "../utils/logActivity";
@@ -106,8 +107,8 @@ export const NotificationProvider = ({ children }) => {
   useEffect(() => {
     document.title =
       unreadCount > 0
-        ? `(${unreadCount}) المحامي الذكي`
-        : "المحامي الذكي";
+        ? `(${unreadCount}) ${i18next.t("layout.appName", "Smart Lawyer")}`
+        : i18next.t("layout.appName", "Smart Lawyer");
   }, [unreadCount]);
 
   const markAsRead = async (id) => {
@@ -281,22 +282,17 @@ export const createGlobalNotification = async ({
   collection(db, "users")
 );
 
-console.log(
-  "Users Count:",
-  usersSnapshot.docs.length
-);
+const users = usersSnapshot.docs;
+const CHUNK_SIZE = 500;
 
-const promises = usersSnapshot.docs.map(
-  async (userDoc) => {
 
-    console.log(
-      "Creating notification for:",
-      userDoc.id
-    );
 
-    await addDoc(
-      collection(db, "notifications"),
-      {
+for (let i = 0; i < users.length; i += CHUNK_SIZE) {
+  const chunk = users.slice(i, i + CHUNK_SIZE);
+
+  await Promise.all(
+    chunk.map((userDoc) =>
+      addDoc(collection(db, "notifications"), {
         userId: userDoc.id,
 
         title,
@@ -313,12 +309,10 @@ const promises = usersSnapshot.docs.map(
         isArchived: false,
 
         createdAt: serverTimestamp(),
-      }
-    );
-  }
-);
-
-await Promise.all(promises);
+      })
+    )
+  );
+}
    
 
 await logActivity({

@@ -1,0 +1,137 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // -------------------------------------------------------------
+    // Helper Functions
+    // -------------------------------------------------------------
+    
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function getUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isSuperAdmin() {
+      return isSignedIn() && (
+        getUserData().isSuperAdmin == true
+      );
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        isSuperAdmin() || 
+        getUserData().role == "admin"
+      );
+    }
+
+    function hasPermission(permissionName) {
+      return isSignedIn() && (
+        isAdmin() || 
+        (getUserData().permissions != null && getUserData().permissions[permissionName] == true)
+      );
+    }
+
+    // -------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------
+
+    // 👤 Users Collection
+    match /users/{userId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && (isAdmin() || hasPermission("canCreateUsers"));
+      allow update: if isSignedIn() && (isAdmin() || request.auth.uid == userId || hasPermission("canEditUsers"));
+      allow delete: if isSignedIn() && (isAdmin() || hasPermission("canDeleteUsers"));
+    }
+
+    // 👥 Clients Collection
+    match /clients/{clientId} {
+      allow read: if hasPermission("canViewClients");
+      allow create: if hasPermission("canCreateClients");
+      allow update: if hasPermission("canEditClients");
+      allow delete: if hasPermission("canDeleteClients");
+    }
+
+    // ⚖️ Cases Collection
+    match /cases/{caseId} {
+      allow read: if hasPermission("canViewCases");
+      allow create: if hasPermission("canCreateCases");
+      allow update: if hasPermission("canEditCases");
+      allow delete: if hasPermission("canDeleteCases");
+    }
+
+    // 📁 Case Files Collection
+    match /caseFiles/{fileId} {
+      allow read: if hasPermission("canViewCaseFiles");
+      allow create: if hasPermission("canUploadFiles");
+      allow delete: if hasPermission("canDeleteFiles");
+    }
+
+    // 📅 Sessions Collection
+    match /sessions/{sessionId} {
+      allow read: if hasPermission("canViewSessions");
+      allow create, update, delete: if hasPermission("canViewSessions");
+    }
+
+    // 📝 Tasks Collection
+    match /tasks/{taskId} {
+      allow read: if hasPermission("canViewTasks");
+      allow create, update, delete: if hasPermission("canViewTasks");
+    }
+
+    // 💰 Money / Financial Transactions Collection
+    match /money/{moneyId} {
+      allow read: if hasPermission("canViewMoney");
+      allow create, update, delete: if isAdmin() || hasPermission("canViewMoney");
+    }
+
+    // 📜 Activity & Audit Logs
+    match /activity_logs/{logId} {
+      allow read: if hasPermission("canViewActivityLogs");
+      allow create: if isSignedIn();
+      allow update, delete: if isAdmin();
+    }
+
+    match /audit_logs/{logId} {
+      allow read: if hasPermission("canViewAuditLogs");
+      allow create: if isSignedIn();
+      allow update, delete: if isAdmin();
+    }
+
+    // 🔔 Notifications
+    match /notifications/{docId} {
+      allow read, create, update, delete: if isSignedIn();
+    }
+
+    match /notification/{docId} {
+      allow read, create, update, delete: if isSignedIn();
+    }
+
+    // 🤖 AI History & Analytics
+    match /ai_history/{docId} {
+      allow read: if hasPermission("canViewAIHistory");
+      allow create: if hasPermission("canViewAI");
+      allow delete: if isAdmin() || hasPermission("canViewAIHistory");
+    }
+
+    match /ai_analytics/{docId} {
+      allow read: if hasPermission("canViewAIAnalytics");
+      allow create, update: if hasPermission("canViewAI");
+    }
+
+    // 💾 Backup & Export Collections
+    match /backups/{backupId} {
+      allow read, create, update, delete: if hasPermission("canViewBackup");
+    }
+
+    match /system_backups/{backupId} {
+      allow read, create, update, delete: if hasPermission("canViewBackup");
+    }
+
+    match /exportDate/{docId} {
+      allow read, create, update, delete: if isSignedIn();
+    }
+  }
+}

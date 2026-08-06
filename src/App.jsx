@@ -36,6 +36,9 @@ import ClientProfile from "./pages/ClientProfile";
 import SessionNotificationWatcher from "./components/SessionNotificationWatcher";
 import OverdueTasksWatcher from "./components/OverdueTasksWatcher";
 
+import SystemCleanup from "./pages/SystemCleanup";
+import NotFound from "./pages/NotFound";
+
 export default function App() {
   return (
     
@@ -47,10 +50,17 @@ export default function App() {
         
         <Routes>
           <Route path="/" element={<Navigate to="/login" />} />
-          <Route path="/register" element={<Register />} />
           <Route path="/login" element={<Login />} />
 
           <Route element={<Layout />}>
+            <Route
+              path="/register"
+              element={
+                <ProtectedRoute permission="canCreateUsers">
+                  <Register />
+                </ProtectedRoute>
+              }
+            />
             <Route
               path="/dashboard"
               element={
@@ -174,30 +184,38 @@ export default function App() {
   }
 />
             <Route
-  path="/Reportspage"
-  element={
-    <ProtectedRoute permission="canViewReports">
-      <ReportsPage />
-    </ProtectedRoute>
-  }
-/>
-           <Route
-  path="/activity-logs"
-  element={
-    <ProtectedRoute permission="canViewActivityLogs">
-      <ActivityLogs />
-    </ProtectedRoute>
-  }
-/>
+              path="/reports"
+              element={
+                <ProtectedRoute permission="canViewReports">
+                  <ReportsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/Reportspage"
+              element={
+                <ProtectedRoute permission="canViewReports">
+                  <ReportsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/activity-logs"
+              element={
+                <ProtectedRoute permission="canViewActivityLogs">
+                  <ActivityLogs />
+                </ProtectedRoute>
+              }
+            />
 
             <Route
-  path="/backup"
-  element={
-    <ProtectedRoute permission="canViewBackup">
-      <Backup />
-    </ProtectedRoute>
-  }
-/>
+              path="/backup"
+              element={
+                <ProtectedRoute permission="canViewBackup">
+                  <Backup />
+                </ProtectedRoute>
+              }
+            />
 
             <Route
               path="/backup-history"
@@ -209,29 +227,38 @@ export default function App() {
             />
 
             <Route
-  path="/casefiles"
-  element={
-    <ProtectedRoute permission="canViewCaseFiles">
-      <CaseFiles />
-    </ProtectedRoute>
-  }
-/>
-             <Route
-  path="/audit-logs"
-  element={
-    <ProtectedRoute permission="canViewAuditLogs">
-      <AuditLogs />
-    </ProtectedRoute>
-  }
-/>
+              path="/casefiles"
+              element={
+                <ProtectedRoute permission="canViewCaseFiles">
+                  <CaseFiles />
+                </ProtectedRoute>
+              }
+            />
             <Route
-  path="/users"
-  element={
-    <ProtectedRoute permission="canViewUsers">
-      <Users />
-    </ProtectedRoute>
-  }
-/>
+              path="/audit-logs"
+              element={
+                <ProtectedRoute permission="canViewAuditLogs">
+                  <AuditLogs />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/users"
+              element={
+                <ProtectedRoute permission="canViewUsers">
+                  <Users />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/system-cleanup"
+              element={
+                <ProtectedRoute permission="canViewSystemCleanup">
+                  <SystemCleanup />
+                </ProtectedRoute>
+              }
+            />
+            <Route path="*" element={<NotFound />} />
           </Route>
         </Routes>
       </BrowserRouter>

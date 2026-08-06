@@ -212,7 +212,7 @@ export default function BackupHistory() {
   }
 
   return (
-    <div className="p-4 md:p-10" dir={i18n.language === "ar" ? "rtl" : "ltr"}>
+    <div className="p-4 md:p-10" dir="rtl">
       <h1 className="text-5xl font-bold mb-6 dark:text-white">🗂️ {t("backupHistory")}</h1>
       
       {hasError && (

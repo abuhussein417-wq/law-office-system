@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { useTranslation } from "react-i18next";
 import { collection, onSnapshot } from "firebase/firestore";
 import { db } from "../firebase";
 import { useAuth } from "../context/AuthContext";
@@ -6,6 +7,7 @@ import { createNotification } from "../context/NotificationContext";
 
 export default function SessionNotificationWatcher() {
   const { user } = useAuth();
+  const { t } = useTranslation();
 
   useEffect(() => {
     if (!user?.uid) return;
@@ -78,8 +80,8 @@ export default function SessionNotificationWatcher() {
             notifications.push(
               createNotification({
                 userId: user.uid,
-                title: "📅 جلسات اليوم",
-                message: `لديك ${todaySessions.length} جلسة اليوم`,
+                title: t("notifications.todaySessionsTitle", "📅 Today's Sessions"),
+                message: t("notifications.todaySessionsMessage", "You have {{count}} session today", { count: todaySessions.length }),
                 type: "SESSION",
                 priority: "high",
               })
@@ -90,8 +92,8 @@ export default function SessionNotificationWatcher() {
             notifications.push(
               createNotification({
                 userId: user.uid,
-                title: "📆 جلسات الغد",
-                message: `لديك ${tomorrowSessions.length} جلسة غداً`,
+                title: t("notifications.tomorrowSessionsTitle", "📆 Tomorrow's Sessions"),
+                message: t("notifications.tomorrowSessionsMessage", "You have {{count}} session tomorrow", { count: tomorrowSessions.length }),
                 type: "SESSION",
                 priority: "normal",
               })
@@ -102,8 +104,8 @@ export default function SessionNotificationWatcher() {
             notifications.push(
               createNotification({
                 userId: user.uid,
-                title: "📋 جلسات الأسبوع",
-                message: `لديك ${weeklySessions.length} جلسة خلال الأسبوع القادم`,
+                title: t("notifications.weeklySessionsTitle", "📋 Sessions This Week"),
+                message: t("notifications.weeklySessionsMessage", "You have {{count}} sessions in the next week", { count: weeklySessions.length }),
                 type: "SESSION",
                 priority: "normal",
               })

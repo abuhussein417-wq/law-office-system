@@ -1,9 +1,11 @@
 import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { useNotifications } from "../context/NotificationContext";
 
 export default function Notifications() {
   const navigate = useNavigate();
+  const { t, i18n } = useTranslation();
 
   const {
     notifications,
@@ -84,13 +86,13 @@ export default function Notifications() {
   const getPriorityLabel = (priority) => {
     switch (priority) {
       case "critical":
-        return "🔴 حرج";
+        return "🔴 " + t("notifications.priorityCritical", "Critical");
 
       case "high":
-        return "🟠 مهم";
+        return "🟠 " + t("notifications.priorityHigh", "High");
 
       case "normal":
-        return "🔵 عادي";
+        return "🔵 " + t("notifications.priorityNormal", "Normal");
 
       default:
         return "";
@@ -130,7 +132,7 @@ const formatDate = (value) => {
 
   return isNaN(date.getTime())
     ? ""
-    : date.toLocaleString("ar-EG");
+    : date.toLocaleString(i18n.language === "ar" ? "ar-EG" : "en-US");
 };
   return (
     <div className="relative" ref={dropdownRef}>
@@ -155,7 +157,7 @@ const formatDate = (value) => {
           <div className="space-y-4 p-4 border-b dark:border-gray-700">
             <div className="flex justify-between items-center">
               <h2 className="font-bold text-lg dark:text-white">
-                🔔 الإشعارات
+                🔔 {t("notifications.title", "Notifications")}
               </h2>
 
               <div className="flex gap-2">
@@ -165,14 +167,14 @@ const formatDate = (value) => {
                       onClick={markAllAsRead}
                       className="text-xs text-blue-600"
                     >
-                      قراءة الكل
+                      {t("notifications.markAllRead", "Mark all as read")}
                     </button>
 
                     <button
                       onClick={deleteAllNotifications}
                       className="text-xs text-red-500"
                     >
-                      حذف الكل
+                      {t("notifications.deleteAll", "Delete all")}
                     </button>
                   </>
                 )}
@@ -185,22 +187,20 @@ const formatDate = (value) => {
                 onChange={(e) => setFilter(e.target.value)}
                 className="w-full border rounded-lg p-2"
               >
-                <option value="ALL">كل الإشعارات</option>
-                <option value="CASE">القضايا</option>
-                <option value="SESSION">الجلسات</option>
-                <option value="TASK">المهام</option>
-                <option value="MONEY">المالية</option>
-                <option value="BACKUP">النسخ الاحتياطية</option>
-                  <option value="SYSTEM">
-                    النظام
-                 </option>  
+                <option value="ALL">{t("notifications.filterAll", "All notifications")}</option>
+                <option value="CASE">{t("notifications.filterCase", "Cases")}</option>
+                <option value="SESSION">{t("notifications.filterSession", "Sessions")}</option>
+                <option value="TASK">{t("notifications.filterTask", "Tasks")}</option>
+                <option value="MONEY">{t("notifications.filterMoney", "Finance")}</option>
+                <option value="BACKUP">{t("notifications.filterBackup", "Backups")}</option>
+                <option value="SYSTEM">{t("notifications.filterSystem", "System")}</option>
               </select>
 
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="بحث في الإشعارات..."
+                placeholder={t("notifications.search", "Search notifications...")}
                 className="w-full p-2 border rounded-lg"
               />
             </div>
@@ -209,7 +209,7 @@ const formatDate = (value) => {
           <div className="max-h-96 overflow-y-auto">
             {sortedNotifications.length === 0 ? (
               <div className="p-6 text-center text-gray-500">
-                لا توجد إشعارات
+                {t("notifications.empty", "No notifications")}
               </div>
             ) : 
             (
@@ -258,7 +258,7 @@ const formatDate = (value) => {
                   </div>
                   {item.createdBy && (
   <p className="text-xs text-gray-500">
-    بواسطة: {item.createdBy}
+    {t("notifications.createdBy", "Created by")}: {item.createdBy}
   </p>
 )}
 
@@ -276,7 +276,7 @@ const formatDate = (value) => {
                           }}
                           className="text-blue-600 text-sm"
                         >
-                          قراءة
+                          {t("notifications.markRead", "Read")}
                         </button>
                       )}
 
@@ -287,7 +287,7 @@ const formatDate = (value) => {
                         }}
                         className="text-red-500 text-sm"
                       >
-                        حذف
+                        {t("notifications.delete", "Delete")}
                       </button>
                     </div>
                   </div>

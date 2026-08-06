@@ -12,6 +12,7 @@ import {
   onSnapshot,
   orderBy,
   serverTimestamp,
+  
 } from "firebase/firestore";
 import { useTranslation } from "react-i18next";
 import * as XLSX from "xlsx";
@@ -22,12 +23,20 @@ import { useAuth } from "../context/AuthContext";
 import { logActivity } from "../utils/logActivity";
 
 export default function Clients() {
-  const { permissions } = useAuth();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const isArabic = i18n?.language?.startsWith("ar");
+
+  const { permissions, hasPermission, user } = useAuth();
 
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [notes, setNotes] = useState("");
+  const [nationalId, setNationalId] = useState("");
+const [email, setEmail] = useState("");
+const [address, setAddress] = useState("");
+const [profession, setProfession] = useState("");
+const [birthDate, setBirthDate] = useState("");
+const [nationality, setNationality] = useState("");
   const [search, setSearch] = useState("");
   const [editingId, setEditingId] = useState(null);
   const [clients, setClients] = useState([]);
@@ -67,15 +76,69 @@ export default function Clients() {
     setName(client.name);
     setPhone(client.phone);
     setNotes(client.notes || "");
+    setNationalId(client.nationalId || "");
+setEmail(client.email || "");
+setAddress(client.address || "");
+setProfession(client.profession || "");
+setBirthDate(client.birthDate || "");
+setNationality(client.nationality || "");
   };
 
-  const resetForm = () => {
-    setEditingId(null);
-    setName("");
-    setPhone("");
-    setNotes("");
-  };
+ const resetForm = () => {
+  setEditingId(null);
+  setSelectedClient(null);
+  setClientCases([]);
+  setClientSessions([]);
 
+  setName("");
+  setPhone("");
+  setNotes("");
+
+ setNationalId("");
+setEmail("");
+setAddress("");
+setProfession("");
+setBirthDate("");
+setNationality("");
+};
+
+const validateClient = () => {
+  if (name.trim().length < 3) {
+    alert(t("clientNameMinLength"));
+    return false;
+  }
+
+  if (!phone.trim()) {
+    alert(t("phoneRequired"));
+    return false;
+  }
+
+  if (
+    nationalId.trim() &&
+    !/^\d{14}$/.test(nationalId.trim())
+  ) {
+    alert(t("nationalIdInvalid"));
+    return false;
+  }
+
+  if (
+    email.trim() &&
+    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
+  ) {
+    alert(t("emailInvalid"));
+    return false;
+  }
+
+  if (
+    birthDate &&
+    new Date(birthDate) > new Date()
+  ) {
+    alert(t("birthDateFuture"));
+    return false;
+  }
+
+  return true;
+};
   const fetchClientCasesAndSessions = async (clientId) => {
     setLoadingDetails(true);
 
@@ -166,14 +229,33 @@ const handleClientClick = (client) => {
     if (!name || !phone || !permissions?.canCreateClients) return;
     if (actionLoading) return;
 
-    setActionLoading(true);
+    if (!validateClient()) return;
+const exists = clients.some(
+  (client) =>
+    client.name?.trim().toLowerCase() ===
+    name.trim().toLowerCase()
+);
+
+if (exists) {
+  return alert(t("clientExists"));
+}
+
+       setActionLoading(true);
+   
     try {
-      const clientDoc = await addDoc(collection(db, "clients"), {
-        name,
-        phone,
-        notes,
-        createdAt: serverTimestamp(),
-      });
+      const clientDoc =
+     await addDoc(collection(db, "clients"), {
+  name: name.trim(),
+  phone: phone.trim(),
+  nationalId: nationalId.trim(),
+  email: email.trim(),
+  address: address.trim(),
+  profession: profession.trim(),
+  birthDate,
+  nationality: nationality.trim(),
+  notes: notes.trim(),
+  createdAt: serverTimestamp(),
+});
 
       await logActivity({
         action: "CREATE_CLIENT",
@@ -197,16 +279,35 @@ const handleClientClick = (client) => {
   const updateClient = async () => {
     if (!editingId || !permissions?.canEditClients) return;
     if (actionLoading) return;
+const exists = clients.some(
+  (client) =>
+    client.id !== editingId &&
+    client.name?.trim().toLowerCase() ===
+      name.trim().toLowerCase()
+);
+
+if (exists) {
+  return alert(t("clientExists"));
+}
+if (!validateClient()) return;
 
     setActionLoading(true);
     try {
       const clientDoc = doc(db, "clients", editingId);
 
       await updateDoc(clientDoc, {
-        name,
-        phone,
-        notes,
-      });
+  name: name.trim(),
+  phone: phone.trim(),
+
+  nationalId: nationalId.trim(),
+  email: email.trim(),
+  address: address.trim(),
+  profession: profession.trim(),
+  birthDate,
+  nationality: nationality.trim(),
+
+  notes: notes.trim(),
+});
 
       await logActivity({
         action: "UPDATE_CLIENT",
@@ -233,7 +334,19 @@ const handleClientClick = (client) => {
     if (actionLoading) return;
 
     setActionLoading(true);
-    try {
+    try {// البحث عن جميع قضايا العميل
+const casesSnapshot = await getDocs(
+  query(
+    collection(db, "cases"),
+    where("clientId", "==", id)
+  )
+);
+if (!casesSnapshot.empty) {
+  setActionLoading(false);
+
+    return alert(t("clientDeleteError"));
+}
+
       const client = clients.find((item) => item.id === id);
       const clientDoc = doc(db, "clients", id);
 
@@ -244,10 +357,10 @@ const handleClientClick = (client) => {
         user: auth.currentUser,
         entityType: "CLIENT",
         targetId: id,
-        targetName: client?.name || "",
+        targetName: client?.name?.trim() || "",
         details: {
-          phone: client?.phone || "",
-           notes: client?.notes || "",
+          phone: client?.phone?.trim() || "",
+          notes: client?.notes || "",
         },
       });
 
@@ -263,14 +376,19 @@ const handleClientClick = (client) => {
 
   const exportExcel = async () => {
     if (!permissions?.canExportClients) return;
-    const worksheet = XLSX.utils.json_to_sheet(
-      clients.map((client) => ({
-        "اسم العميل": client.name || "",
-        "رقم الهاتف": client.phone || "",
-        "ملاحظات": client.notes || "",
-      }))
-    );
-
+   const worksheet = XLSX.utils.json_to_sheet(
+  clients.map((client) => ({
+        [t("clientName")]: client.name || "",
+    [t("phoneNumber")]: client.phone || "",
+    [t("nationalId")]: client.nationalId || "",
+    [t("email")]: client.email || "",
+    [t("address")]: client.address || "",
+    [t("profession")]: client.profession || "",
+    [t("birthDate")]: client.birthDate || "",
+    [t("nationality")]: client.nationality || "",
+    [t("notes")]: client.notes || "",
+  }))
+);
     const workbook = XLSX.utils.book_new();
 
     XLSX.utils.book_append_sheet(workbook, worksheet, "Clients");
@@ -298,10 +416,17 @@ const handleClientClick = (client) => {
   };
 
   const filteredClients = useMemo(() => {
-    return clients.filter((client) =>
-      client.name?.toLowerCase().includes(normalizedSearch)
+  return clients.filter((client) => {
+    const value = normalizedSearch;
+
+    return (
+      client.name?.toLowerCase().includes(value) ||
+      client.phone?.toLowerCase().includes(value) ||
+      client.nationalId?.toLowerCase().includes(value) ||
+      client.email?.toLowerCase().includes(value)
     );
-  }, [clients, normalizedSearch]);
+  });
+}, [clients, normalizedSearch]);
 
   const clientStats = useMemo(() => {
     return {
@@ -312,22 +437,31 @@ const handleClientClick = (client) => {
   }, [clients, filteredClients]);
 
   return (
-    <div className="p-4 md:p-10" dir="rtl">
+    <div className="p-4 md:p-10" dir={isArabic ? "rtl" : "ltr"}>
       <div className="flex flex-col lg:flex-row lg:justify-between lg:items-center gap-6 mb-10">
-        <h1 className="text-4xl font-bold">👨‍💼 {t("clients")}</h1>
+        <div className="flex flex-col lg:flex-row lg:justify-between lg:items-center gap-4 mb-6">
+  <h1 className="text-3xl font-bold dark:text-white flex items-center gap-2">
+    <span>👨‍💼</span>
+    {t("clientsManagement") || "Clients Management"}
+  </h1>
 
-        <div className="flex flex-wrap gap-4">
-          <button
-            type="button"
-            onClick={exportExcel}
-            className="bg-green-600 text-white px-6 py-3 rounded-2xl hover:bg-green-700 transition"
-          >
-            📊 Excel
-          </button>
+  
+</div>
 
-          <div className="bg-black text-white px-6 py-3 rounded-2xl">
-            {t("clientsCount")}: {clients.length}
-          </div>
+       <div className="flex flex-wrap gap-3">
+
+  <button
+    onClick={exportExcel}
+    className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-2xl font-bold transition flex items-center gap-2"
+  >
+    📊 Excel
+  </button>
+
+  <div className="bg-white dark:bg-gray-900 border dark:border-gray-800 px-5 py-2.5 rounded-2xl text-sm font-semibold dark:text-white">
+    {t("clientsCount")} : {clients.length}
+  </div>
+
+
         </div>
       </div>
 
@@ -356,225 +490,332 @@ const handleClientClick = (client) => {
 
       {(permissions?.canCreateClients || permissions?.canEditClients) && (
         <div className="bg-white dark:bg-gray-900 p-8 rounded-3xl shadow border mb-10">
-          <h3 className="text-xl font-bold mb-4 text-gray-700 dark:text-gray-300">
-            {editingId ? t("editClient") : t("addClient")}
-          </h3>
+          <h3 className="text-2xl font-bold dark:text-white flex items-center gap-2 mb-6">
+  <span>{editingId ? "✏️" : ""}</span>
+  {editingId ? t("editClient") : t("addClient")}
+</h3>
 
-          <input
-            type="text"
-            placeholder={t("clientName")}
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            className="border p-4 rounded-2xl w-full mb-5 text-black dark:text-white dark:bg-gray-800"
-          />
+<div className="border-b border-gray-100 dark:border-gray-800 mb-6 pb-3">
+  <h4 className="text-lg font-bold flex items-center gap-2 mb-6 text-blue-600 dark:text-blue-400">
+  <span>👤</span>
+  <span>{t("BasicInformation")}</span>
+</h4>
+</div>
 
-          <input
-            type="text"
-            placeholder={t("phoneNumber")}
-            value={phone}
-            onChange={(event) => setPhone(event.target.value)}
-            className="border p-4 rounded-2xl w-full mb-5 text-black dark:text-white dark:bg-gray-800"
-          />
 
-          <textarea
-            placeholder={t("notes") || "ملاحظات"}
-            value={notes}
-            onChange={(event) => setNotes(event.target.value)}
-            className="border p-4 rounded-2xl w-full mb-5 text-black dark:text-white dark:bg-gray-800"
-            rows="3"
-          />
+           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+
+  {/* Client Name */}
+  <div>
+    <label className="block mb-2 text-sm font-semibold text-gray-700 dark:text-gray-300">
+       {t("clientName")} <span className="text-red-500">*</span>
+    </label>
+    <input
+      type="text"
+      value={name}
+      onChange={(e) => setName(e.target.value)}
+     
+      className="border p-4 rounded-2xl w-full text-black dark:text-white dark:bg-gray-800 dark:border-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
+    />
+  </div>
+
+  {/* Phone */}
+  <div>
+    <label className="block mb-2 text-sm font-semibold text-gray-700 dark:text-gray-300">
+       {t("phoneNumber")} <span className="text-red-500">*</span>
+    </label>
+    <input
+      type="text"
+      value={phone}
+      onChange={(e) => setPhone(e.target.value)}
+      
+      className="border p-4 rounded-2xl w-full text-black dark:text-white dark:bg-gray-800 dark:border-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
+    />
+  </div>
+
+  {/* National ID */}
+  <div>
+   <label className="block mb-2 text-sm font-semibold text-gray-700 dark:text-gray-300">
+   {t("nationalId")}
+  <span className="text-gray-500 text-xs">
+    {" "}({t("optional")})
+  </span>
+</label>
+    <input
+      type="text"
+      value={nationalId}
+      onChange={(e) => setNationalId(e.target.value)}
+      
+      className="border p-4 rounded-2xl w-full text-black dark:text-white dark:bg-gray-800 dark:border-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
+    />
+  </div>
+
+  {/* Email */}
+  <div>
+    <label className="block mb-2 text-sm font-semibold text-gray-700 dark:text-gray-300">
+  {t("email")}
+  <span className="text-gray-500 text-xs">
+    {" "}({t("optional")})
+  </span>
+</label>
+    <input
+      type="email"
+      value={email}
+      onChange={(e) => setEmail(e.target.value)}
+     
+      className="border p-4 rounded-2xl w-full text-black dark:text-white dark:bg-gray-800 dark:border-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
+    />
+  </div>
+
+  {/* Address */}
+  <div>
+    <label className="block mb-2 text-sm font-semibold text-gray-700 dark:text-gray-300">
+   {t("address")}
+  <span className="text-gray-500 text-xs">
+    {" "}({t("optional")})
+  </span>
+
+    </label>
+    <textarea
+      rows={2}
+      value={address}
+      onChange={(e) => setAddress(e.target.value)}
+   
+      className="border p-4 rounded-2xl w-full resize-none text-black dark:text-white dark:bg-gray-800 dark:border-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
+    />
+  </div>
+
+  {/* Profession */}
+  <div>
+    <label className="block mb-2 text-sm font-semibold text-gray-700 dark:text-gray-300">
+   {t("profession")}
+  <span className="text-gray-500 text-xs">
+    {" "}({t("optional")})
+  </span>
+</label>
+    <input
+      type="text"
+      value={profession}
+      onChange={(e) => setProfession(e.target.value)}
+     
+      className="border p-4 rounded-2xl w-full text-black dark:text-white dark:bg-gray-800 dark:border-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
+    />
+  </div>
+
+  {/* Birth Date */}
+  <div>
+    <label className="block mb-2 text-sm font-semibold text-gray-700 dark:text-gray-300">
+   {t("birthDate")}
+  <span className="text-gray-500 text-xs">
+    {" "}({t("optional")})
+  </span>
+</label>
+    <input
+      type="date"
+      value={birthDate}
+      onChange={(e) => setBirthDate(e.target.value)}
+      className="border p-4 rounded-2xl w-full text-black dark:text-white dark:bg-gray-800 dark:border-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
+    />
+  </div>
+
+  {/* Nationality */}
+  <div>
+    <label className="block mb-2 text-sm font-semibold text-gray-700 dark:text-gray-300">
+   {t("nationality")}
+  <span className="text-gray-500 text-xs">
+    {" "}({t("optional")})
+  </span>
+</label>
+    <input
+      type="text"
+      value={nationality}
+      onChange={(e) => setNationality(e.target.value)}
+      
+      className="border p-4 rounded-2xl w-full text-black dark:text-white dark:bg-gray-800 dark:border-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
+    />
+  </div>
+
+</div>
+
+<div className="bg-gray-50 dark:bg-gray-800 rounded-2xl p-6 mt-8">
+
+  <h4 className="text-lg font-bold flex items-center gap-2 mb-5 text-orange-600 dark:text-orange-400">
+    📝 {t("notes")}
+  </h4>
+
+  <textarea
+    value={notes}
+    onChange={(e) => setNotes(e.target.value)}
+   
+    rows={5}
+    className="border border-gray-300 dark:border-gray-700 p-4 rounded-2xl w-full resize-none bg-white dark:bg-gray-900 text-black dark:text-white focus:ring-2 focus:ring-blue-500 focus:outline-none"
+  />
+
+</div>
+
+
 
           {editingId ? (
-            <div className="flex gap-2">
+           <div className="flex justify-end gap-3 mt-8">
               {permissions?.canEditClients && (
                 <button
-                  type="button"
-                  onClick={updateClient}
-                  disabled={actionLoading}
-                  className="bg-blue-500 text-white px-8 py-4 rounded-2xl hover:bg-blue-600 disabled:opacity-50"
-                >
-                  {actionLoading ? "جاري الحفظ..." : t("updateClient")}
-                </button>
+  type="button"
+  onClick={updateClient}
+  disabled={actionLoading}
+  className="px-8 py-4 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-semibold transition duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
+>
+  {actionLoading ? `⏳ ${t("saving")}` : `💾 ${t("updateClient")}`}
+</button>
               )}
 
-              <button
-                type="button"
-                onClick={resetForm}
-                className="bg-gray-400 text-white px-8 py-4 rounded-2xl"
-              >
-                {t("cancel")}
-              </button>
+            <button
+  type="button"
+  onClick={resetForm}
+  className="px-8 py-4 rounded-2xl bg-gray-500 hover:bg-gray-600 text-white font-semibold transition duration-200"
+>
+  ❌ {t("cancel")}
+</button>
             </div>
           ) : (
             permissions?.canCreateClients && (
               <button
-                type="button"
-                onClick={addClient}
-                disabled={actionLoading}
-                className="bg-black dark:bg-white dark:text-black text-white px-8 py-4 rounded-2xl disabled:opacity-50"
-              >
-                {actionLoading ? "جاري الحفظ..." : t("addClient")}
-              </button>
+  type="button"
+  onClick={addClient}
+  disabled={actionLoading}
+  className="px-8 py-4 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-semibold transition duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
+>
+  {actionLoading ? `⏳ ${t("saving")}` : `💾 ${t("addClient")}`}
+</button>
             )
           )}
         </div>
       )}
 
-      <input
-        type="text"
-        placeholder={t("searchClient")}
-        value={search}
-        onChange={(event) => setSearch(event.target.value)}
-        className="border p-4 rounded-2xl w-full mb-10 text-black dark:text-white dark:bg-gray-800"
-      />
+     
+    <div className="bg-white dark:bg-gray-900 p-6 md:p-8 rounded-3xl shadow-sm border dark:border-gray-800">
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+  <div className="flex flex-col md:flex-row justify-between items-center gap-4 mb-6">
+
+  <h2 className="text-xl font-bold dark:text-white flex items-center gap-2">
+    <span>📋</span>
+    {t("clientsList") || "Clients List"}
+  </h2>
+
+  <input
+    type="text"
+    placeholder={t("searchClient")}
+    value={search}
+    onChange={(e) => setSearch(e.target.value)}
+    className="border px-4 py-2.5 rounded-2xl bg-gray-50 dark:bg-gray-800 dark:border-gray-700 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 min-w-[260px]"
+  />
+
+
+  </div>
+
+  <div className="overflow-x-auto">
+    <table className="w-full text-left border-collapse">
+      <thead>
+        <tr className="border-b dark:border-gray-800 text-gray-500 text-sm font-semibold">
+          <th className="p-4">{t("clientName")}</th>
+          <th className="p-4">{t("phoneNumber")}</th>
+          <th className="p-4">{t("nationalId")}</th>
+          <th className="p-4">{t("profession")}</th>
+          <th className="p-4">{t("email")}</th>
+          <th className="p-4 text-center">{t("actions")}</th>
+        </tr>
+      </thead>
+
+      <tbody>
         {filteredClients.map((client) => (
-          <div
+          <tr
             key={client.id}
-            className="bg-white dark:bg-gray-900 rounded-3xl shadow border border-gray-100 dark:border-gray-800 hover:shadow-xl transition overflow-hidden"
+            className="border-b dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800 transition"
           >
-            <div
-              onClick={() => handleClientClick(client)}
-              className="p-6 cursor-pointer"
-            >
-              <h2 className="text-2xl font-bold mb-3 dark:text-white">
-                👤 {client.name}
-              </h2>
+            <td className="p-4 font-semibold dark:text-white">
+              {client.name}
+            </td>
 
-              <p className="mb-2 dark:text-gray-300">📞 {client.phone}</p>
+            <td className="p-4">
+              {client.phone || "-"}
+            </td>
 
-              {client.notes && (
-                <p className="text-gray-600 dark:text-gray-400 text-sm mb-3">
-                  📝 ملاحظات: {client.notes}
-                </p>
-              )}
+            <td className="p-4">
+              {client.nationalId || "-"}
+            </td>
 
-              <div className="flex gap-3 flex-wrap mt-4">
-               {permissions?.canEditClients && (
-  <button
-    type="button"
-    onClick={(event) => {
-      event.stopPropagation();
-      startEdit(client);
-    }}
-    className="bg-blue-500 text-white px-5 py-2 rounded-xl hover:bg-blue-600 transition"
-  >
-    {t("edit")}
-  </button>
-)}
+            <td className="p-4">
+              {client.profession || "-"}
+            </td>
+
+            <td className="p-4">
+              {client.email || "-"}
+            </td>
+
+            <td className="p-4">
+              <div className="flex justify-center gap-2">
 
                 <Link
-  to={`/client/${client.id}`}
-  onClick={async (event) => {
-  event.stopPropagation();
+                  to={`/client/${client.id}`}
+                  onClick={async () => {
+                    await logActivity({
+                      action: "OPEN_CLIENT_PROFILE",
+                      user: auth.currentUser,
+                      entityType: "CLIENT",
+                      targetId: client.id,
+                      targetName: client.name,
+                    });
+                  }}
+                  className="p-2 rounded-xl hover:bg-blue-100 dark:hover:bg-blue-900 transition"
+                  title={t("viewProfile")}
+                >
+                  👁️
+                </Link>
 
-  await logActivity({
-    action: "OPEN_CLIENT_PROFILE",
-    user: auth.currentUser,
-    entityType: "CLIENT",
-    targetId: client.id,
-    targetName: client.name,
-  });
-}}
-  
-  className="bg-green-600 text-white px-5 py-2 rounded-xl"
+                {permissions?.canEditClients && (
+                  <Link
+ onClick={() => startEdit(client)}
+  className="p-2 rounded-xl hover:bg-yellow-100 dark:hover:bg-yellow-900 transition"
+  title={t("edit")}
 >
-  👁️ عرض الملف
+  ✏️
 </Link>
+                )}
 
                 {permissions?.canDeleteClients && (
                   <button
                     type="button"
-                    onClick={(event) => {
-                      event.stopPropagation();
-
+                    onClick={() => {
                       if (window.confirm(t("deleteClientConfirmation"))) {
                         deleteClient(client.id);
                       }
                     }}
                     disabled={actionLoading}
-                    className="bg-red-500 text-white px-5 py-2 rounded-xl hover:bg-red-600 transition disabled:opacity-50"
+                    className="p-2 rounded-xl hover:bg-red-100 dark:hover:bg-red-900 transition"
+                    title={t("delete")}
                   >
-                    {t("delete")}
+                    🗑️
                   </button>
                 )}
+
               </div>
-            </div>
-
-            {selectedClient?.id === client.id && (
-              <div className="border-t p-6 bg-gray-50 dark:bg-gray-800">
-                {loadingDetails ? (
-                  <p className="text-center text-gray-500">
-                    ⏳ جاري التحميل...
-                  </p>
-                ) : (
-                  <>
-                    <h3 className="text-xl font-bold mb-3 dark:text-white">
-                      ⚖️ قضايا العميل
-                    </h3>
-
-                    {clientCases.length === 0 ? (
-                      <p className="text-gray-500 text-sm">لا توجد قضايا</p>
-                    ) : (
-                      clientCases.map((item) => (
-                        <div
-                          key={item.id}
-                          className="bg-white dark:bg-gray-700 p-3 rounded-xl mb-2 shadow-sm text-sm dark:text-white"
-                        >
-                          <p>
-                            <strong>رقم القضية:</strong> {item.caseNumber}
-                          </p>
-                          <p>
-                            <strong>النوع:</strong> {item.caseType}
-                          </p>
-                          <p>
-                            <strong>المحكمة:</strong> {item.court}
-                          </p>
-                          <p>
-                            <strong>الحالة:</strong> {item.status}
-                          </p>
-                        </div>
-                      ))
-                    )}
-
-                    <h3 className="text-xl font-bold mt-4 mb-3 dark:text-white">
-                      🗓️ الجلسات
-                    </h3>
-
-                    {clientSessions.length === 0 ? (
-                      <p className="text-gray-500 text-sm">لا توجد جلسات</p>
-                    ) : (
-                      clientSessions.map((item) => (
-                        <div
-                          key={item.id}
-                          className="bg-white dark:bg-gray-700 p-3 rounded-xl mb-2 shadow-sm text-sm dark:text-white"
-                        >
-                          <p>
-                            <strong>قضية:</strong> {item.caseNumber}
-                          </p>
-                          <p>
-                            <strong>التاريخ:</strong> {item.date} - {item.time}
-                          </p>
-                          <p>
-                            <strong>الحالة:</strong> {item.status}
-                          </p>
-
-                          {item.notes && (
-                            <p>
-                              <strong>ملاحظات:</strong> {item.notes}
-                            </p>
-                          )}
-                        </div>
-                      ))
-                    )}
-                  </>
-                )}
-              </div>
-            )}
-          </div>
+            </td>
+          </tr>
         ))}
-      </div>
+
+        {filteredClients.length === 0 && (
+          <tr>
+            <td
+              colSpan={6}
+              className="text-center p-8 text-gray-500"
+            >
+              {t("noClients") || "No clients found"}
+            </td>
+          </tr>
+        )}
+      </tbody>
+    </table>
+  </div>
+</div>
     </div>
   );
 }

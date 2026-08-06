@@ -15,6 +15,8 @@ import { useTranslation } from "react-i18next";
 import { useAuth } from "../context/AuthContext";
 import { logActivity } from "../utils/logActivity";
 import i18n from "../i18n";
+import { useLocation } from "react-router-dom";
+
 
 
 
@@ -42,6 +44,9 @@ const getFileIcon = (fileName) => {
 export default function CaseFiles() {
   const { t } = useTranslation();
   const { permissions, user } = useAuth();
+  const location = useLocation();
+ const fromCalendar = !!location.state?.caseId;
+
   const [file, setFile] = useState(null);
   const [uploading, setUploading] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
@@ -55,9 +60,23 @@ export default function CaseFiles() {
   const [editingFile, setEditingFile] = useState(null);
 const [editName, setEditName] = useState("");
 const [editCaseId, setEditCaseId] = useState("");
+
 const [savingEdit, setSavingEdit] = useState(false);
+const [editCategory, setEditCategory] = useState("");
+const [editDescription, setEditDescription] = useState("");
 const [fileDescription, setFileDescription] = useState("");
 const [fileCategory, setFileCategory] = useState("مستند قضية");
+ console.log("Case ID =", location.state?.caseId);
+console.log("Selected =", selectedCaseId);
+console.log("Filter =", filterCaseId);
+useEffect(() => {
+  if (!location.state?.caseId) return;
+
+  setSelectedCaseId(location.state.caseId);
+  setFilterCaseId(location.state.caseId);
+
+}, [location.state]);
+
   useEffect(() => {
     const unsubscribeCases = onSnapshot(collection(db, "cases"), (snapshot) => {
       setCases(snapshot.docs.map(d => ({ id: d.id, ...d.data() })));
@@ -111,26 +130,43 @@ const [fileCategory, setFileCategory] = useState("مستند قضية");
       if (!response.ok) throw new Error(data.error?.message || "Upload failed");
 
       const userName = user?.displayName || user?.email || "مستخدم";
-     await addDoc (collection(db, "caseFiles"), {
-        name: file.name,
-        size: file.size,
-        url: data.secure_url,
-        publicId: data.public_id,
-        caseId: selectedCaseId,
-        caseNumber: selectedCase.caseNumber || "بدون رقم",
-        clientName: selectedCase.clientName || "غير معروف",
-        description: fileDescription,
-         category: fileCategory,
-        uploadedBy: userName,
-        uploadedAt: serverTimestamp(),
-      });
+    await addDoc(collection(db, "caseFiles"), {
+  name: file.name,
+  originalName: file.name,
 
+  url: data.secure_url,
+  publicId: data.public_id,
+
+  type: file.type,
+  mimeType: file.type,
+
+  extension:
+    file.name.split(".").pop()?.toLowerCase() || "",
+
+  size: file.size,
+
+  storage: "cloudinary",
+  version: 1,
+  isDeleted: false,
+
+  caseId: selectedCaseId,
+  clientId: selectedCase.clientId || "",
+  caseNumber: selectedCase.caseNumber || "بدون رقم",
+  clientName: selectedCase.clientName || "غير معروف",
+
+  description: fileDescription,
+  category: fileCategory,
+
+  uploadedBy: userName,
+  uploadedAt: serverTimestamp(),
+});
       await logActivity(`تم رفع ملف ${file.name} للقضية ${selectedCase.caseNumber}`, userName);
 
       setFile(null);
       if (fileInputRef.current) fileInputRef.current.value = "";
-      setSelectedCaseId("");
-      alert(t("fileUploaded"));
+if (!fromCalendar) {
+  setSelectedCaseId("");
+}      alert(t("fileUploaded"));
       setFileDescription("");
 setFileCategory("مستند قضية");
     } catch (error) { console.error(error); alert(error.message); } 
@@ -175,8 +211,12 @@ setFileCategory("مستند قضية");
   });
 const openEditModal = (item) => {
   setEditingFile(item);
+
   setEditName(item.name || "");
   setEditCaseId(item.caseId || "");
+
+  setEditCategory(item.category || "");
+  setEditDescription(item.description || "");
 };
 
 const saveEdit = async () => {
@@ -190,16 +230,20 @@ const saveEdit = async () => {
     );
 
     await updateDoc(
-      doc(db, "caseFiles", editingFile.id),
-      {
-        name: editName,
-        caseId: editCaseId,
-        caseNumber:
-          selectedCase?.caseNumber || "",
-        clientName:
-          selectedCase?.clientName || "",
-      }
-    );
+  doc(db, "caseFiles", editingFile.id),
+  {
+    name: editName,
+
+    caseId: editCaseId,
+    clientId: selectedCase?.clientId || "",
+    caseNumber: selectedCase?.caseNumber || "",
+    clientName: selectedCase?.clientName || "",
+
+    description: editDescription,
+    category: editCategory,
+  }
+);
+  
 await logActivity(
   `تم تعديل الملف ${editName}`,
   user?.displayName || user?.email || "مستخدم"
@@ -217,7 +261,7 @@ await logActivity(
   if (!permissions?.canViewCaseFiles) return <div className="p-10 text-center dark:text-white">🚫 لا تملك صلاحية الوصول</div>;
 
   return (
-    <div className="p-4 md:p-10" dir={i18n.language === "ar" ? "rtl" : "ltr"}>
+    <div className="p-4 md:p-10" dir="rtl">
       <h1 className="text-4xl font-bold mb-10 dark:text-white">📁 {t("caseFiles")}</h1>
 
       {permissions?.canUploadFiles && (
@@ -263,7 +307,11 @@ await logActivity(
 
       <div className="flex flex-col md:flex-row gap-4 mb-6">
         <input type="text" placeholder="بحث بالاسم أو رقم القضية أو العميل أو الامتداد..." value={search} onChange={(e) => setSearch(e.target.value)} className="w-full border p-4 rounded-2xl dark:bg-gray-800 dark:text-white" />
-        <select value={filterCaseId} onChange={(e) => setFilterCaseId(e.target.value)} className="w-full md:w-1/3 border p-4 rounded-2xl dark:bg-gray-800 dark:text-white">
+       
+       {!fromCalendar && (
+
+        <select 
+        value={filterCaseId} onChange={(e) => setFilterCaseId(e.target.value)} className="w-full md:w-1/3 border p-4 rounded-2xl dark:bg-gray-800 dark:text-white">
           <option value="">كل القضايا</option>
           {cases.map(c => (
             <option key={c.id} value={c.id}>
@@ -271,6 +319,7 @@ await logActivity(
             </option>
           ))}
         </select>
+        )}
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -349,18 +398,39 @@ await logActivity(
       />
 
       <select
-        value={editCaseId}
-        onChange={(e) => setEditCaseId(e.target.value)}
-        className="w-full border p-3 rounded-xl mb-4"
-      >
-        {cases.map((c) => (
-          <option key={c.id} value={c.id}>
-            {c.caseNumber} - {c.clientName}
-          </option>
-        ))}
-      </select>
+  value={editCaseId}
+  onChange={(e) => setEditCaseId(e.target.value)}
+  className="w-full border p-3 rounded-xl mb-4"
+>
+  {cases.map((c) => (
+    <option key={c.id} value={c.id}>
+      {c.caseNumber} - {c.clientName}
+    </option>
+  ))}
+</select>
 
-      <div className="flex gap-3">
+<textarea
+  value={editDescription}
+  onChange={(e) => setEditDescription(e.target.value)}
+  placeholder="وصف الملف"
+  className="w-full border p-3 rounded-xl mb-4"
+/>
+
+<select
+  value={editCategory}
+  onChange={(e) => setEditCategory(e.target.value)}
+  className="w-full border p-3 rounded-xl mb-4"
+>
+  <option>مستند قضية</option>
+  <option>عقد</option>
+  <option>مذكرة</option>
+  <option>حكم</option>
+  <option>إيصال</option>
+  <option>مستند عميل</option>
+  <option>أخرى</option>
+</select>
+
+<div className="flex gap-3">
         <button
           onClick={saveEdit}
           disabled={savingEdit}

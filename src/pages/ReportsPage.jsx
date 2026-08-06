@@ -212,7 +212,7 @@ const recentActivities = [...data.activity_logs]
   <div
   id="reports-page"
   className="p-6 space-y-8 bg-gray-50 dark:bg-gray-950 min-h-screen"
-  dir={isArabic ? "rtl" : "ltr"}
+  dir="rtl"
 >
     <div className="flex flex-col md:flex-row justify-between gap-4">
       <h1 className="text-4xl font-bold dark:text-white">

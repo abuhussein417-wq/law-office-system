@@ -39,8 +39,8 @@ import {
 
 export default function Tasks() {
 
-  const { t } =
-  useTranslation();
+  const { t, i18n } = useTranslation();
+  const isArabic = i18n?.language?.startsWith("ar");
 
   const [title, setTitle] =
     useState("");
@@ -159,7 +159,7 @@ export default function Tasks() {
     date,
     time,
     priority,
-    status: "قيد التنفيذ",
+status: "inProgress",
     createdAt: new Date(),
   }
 );
@@ -285,6 +285,7 @@ await logActivity({
           db,
           "tasks",
           editingTask.id
+          
         );
 
       await updateDoc(
@@ -324,7 +325,8 @@ await logActivity({
     status: editStatus,
   },
 });
-    await createGlobalNotification({
+
+await createGlobalNotification({
   title: "تعديل مهمة",
   message: `✏️ ${t("taskUpdated")} ${editTitle}`,
   type: "TASK",
@@ -333,52 +335,42 @@ await logActivity({
   createdBy: auth.currentUser?.email || "",
   createdById: auth.currentUser?.uid || "",
 });
-      setEditingTask(
-        null
-      );
 
-      getTasks();
-    };
+setEditingTask(null);
+getTasks();
+};
+const deleteTask = async (id) => {
+  const taskToDelete = tasks.find((t) => t.id === id);
 
-  const deleteTask =
-    async (id) => {
-const taskToDelete = tasks.find((t) => t.id === id);
+  await deleteDoc(doc(db, "tasks", id));
 
-await logActivity({
-  action: "DELETE_TASK",
-  user: auth.currentUser,
-  entityType: "TASK",
-  targetId: id,
-  targetName: taskToDelete?.title || "",
-  details: {
-    employee: taskToDelete?.employee || "",
-    date: taskToDelete?.date || "",
-    time: taskToDelete?.time || "",
-    priority: taskToDelete?.priority || "",
-    status: taskToDelete?.status || "",
-  },
-});
-      await deleteDoc(
-        doc(
-          db,
-          "tasks",
-          id
-        )
-      );
+  await logActivity({
+    action: "DELETE_TASK",
+    user: auth.currentUser,
+    entityType: "TASK",
+    targetId: id,
+    targetName: taskToDelete?.title || "",
+    details: {
+      employee: taskToDelete?.employee || "",
+      date: taskToDelete?.date || "",
+      time: taskToDelete?.time || "",
+      priority: taskToDelete?.priority || "",
+      status: taskToDelete?.status || "",
+    },
+  });
 
-      await createGlobalNotification({
-  title: "حذف مهمة",
-  message: `🗑️ ${t("taskDeleted")}`,
-  type: "TASK",
-  targetId: id,
-  priority: "high",
-  createdBy: auth.currentUser?.email || "",
-  createdById: auth.currentUser?.uid || "",
-});
+  await createGlobalNotification({
+    title: "حذف مهمة",
+    message: `🗑️ ${t("taskDeleted")}`,
+    type: "TASK",
+    targetId: id,
+    priority: "high",
+    createdBy: auth.currentUser?.email || "",
+    createdById: auth.currentUser?.uid || "",
+  });
 
-      getTasks();
-    };
-
+  getTasks();
+};
  const updateStatus = async (id, status) => {
   try {
     const taskDoc = doc(db, "tasks", id);
@@ -426,11 +418,7 @@ await logActivity({
 
   <div
   className="p-4 md:p-10"
-  dir={
-    i18n.language === "ar"
-      ? "rtl"
-      : "ltr"
-  }
+  dir={isArabic ? "rtl" : "ltr"}
 >
 
       <div className="flex flex-col md:flex-row md:justify-between md:items-center gap-5 mb-10">

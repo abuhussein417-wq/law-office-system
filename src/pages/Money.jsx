@@ -1,6 +1,18 @@
 import { useEffect, useState, useMemo } from "react";
-import { collection, addDoc, deleteDoc, doc, onSnapshot, updateDoc, serverTimestamp, query, orderBy } from "firebase/firestore";
+import {
+  collection,
+  addDoc,
+  deleteDoc,
+  getDocs,
+  doc,
+  onSnapshot,
+  updateDoc,
+  serverTimestamp,
+  query,
+  orderBy,
+} from "firebase/firestore";
 import { db, auth } from "../firebase";
+
 import { useAuth } from "../context/AuthContext";
 import { exportMoneyExcel } from "../utils/exportMoneyExcel";
 import { useTranslation } from "react-i18next";
@@ -208,11 +220,26 @@ await createGlobalNotification({
 });
     } finally { setActionLoading(false); }
   };
+const deleteAllMoney = async () => {
+  if (!window.confirm("هل تريد حذف جميع الحركات المالية؟")) return;
 
+  try {
+    const snapshot = await getDocs(collection(db, "money"));
+
+    await Promise.all(
+      snapshot.docs.map((doc) => deleteDoc(doc.ref))
+    );
+
+    alert("✅ تم حذف جميع الحركات المالية");
+  } catch (error) {
+    console.error(error);
+    alert("❌ فشل حذف الحركات المالية");
+  }
+};
   const clearForm = () => { setTitle(""); setAmount(""); setClientId(""); setCaseId(""); setType("income"); setEditingItem(null); };
 
   return (
-    <div className="p-4 md:p-10" dir={i18n.language.startsWith("ar") ? "rtl" : "ltr"}>
+    <div className="p-4 md:p-10" dir="rtl">
       <h1 className="text-4xl font-bold mb-10">💰 {t("money")}</h1>
       
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 mb-10">
@@ -234,8 +261,24 @@ await createGlobalNotification({
       </div>
 
       <div className="flex gap-4 mb-6">
-        <button onClick={async () => { exportMoneyExcel(filteredMoney); await logActivity({ action: "EXPORT_MONEY_EXCEL", user: auth.currentUser, entityType: "MONEY", targetName: "Money Report" }); }} className="bg-green-600 text-white px-5 py-3 rounded-xl">📊 تصدير Excel</button>
-      </div>
+  <button
+    onClick={async () => {
+      exportMoneyExcel(filteredMoney);
+
+      await logActivity({
+        action: "EXPORT_MONEY_EXCEL",
+        user: auth.currentUser,
+        entityType: "MONEY",
+        targetName: "Money Report",
+      });
+    }}
+    className="bg-green-600 text-white px-5 py-3 rounded-xl"
+  >
+    📊 تصدير Excel
+  </button>
+
+  
+</div>
       <div className="space-y-4">
         {filteredMoney.map((item) => (
           <div key={item.id} className="bg-white dark:bg-gray-900 p-6 rounded-2xl shadow flex justify-between items-center">

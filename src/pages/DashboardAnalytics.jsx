@@ -4,8 +4,18 @@ import { db, auth } from "../firebase";
 import { logActivity } from "../utils/logActivity";
 import { useAuth } from "../context/AuthContext";
 import {
-  ResponsiveContainer, PieChart, Pie, Cell,
-  BarChart, Bar, XAxis, YAxis, Tooltip, Legend
+  ResponsiveContainer,
+  PieChart,
+  Pie,
+  Cell,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  Legend,
+  LabelList
 } from "recharts";
 import { useTranslation } from "react-i18next";
 import i18n from "../i18n";
@@ -170,7 +180,7 @@ const unsub = onSnapshot(
   }
 
   return (
-    <div className="p-4 md:p-8 bg-gray-50 dark:bg-gray-950 min-h-screen" dir={i18n.language === "ar" ? "rtl" : "ltr"}>
+    <div className="p-4 md:p-8 bg-gray-50 dark:bg-gray-950 min-h-screen" dir="rtl">
       <h1 className="text-3xl md:text-4xl font-bold mb-8 text-gray-800 dark:text-white flex items-center gap-3">
         📊 {t("advancedAnalytics", "لوحة القيادة والتحليلات")}
       </h1>
@@ -230,38 +240,183 @@ const unsub = onSnapshot(
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         
         {/* الأداء المالي */}
-        <div className="lg:col-span-2 bg-white dark:bg-gray-900 p-6 rounded-3xl shadow-sm border border-gray-100 dark:border-gray-800">
-          <h2 className="text-xl font-bold mb-6 text-gray-800 dark:text-white">📈 الأداء المالي للمكتب</h2>
-          <ResponsiveContainer width="100%" height={300}>
-            <BarChart data={financialBarData} margin={{ top: 20, right: 30, left: 20, bottom: 5 }}>
-              <XAxis dataKey="name" stroke={i18n.language === "ar" ? "#888" : "#ccc"} />
-              <YAxis stroke={i18n.language === "ar" ? "#888" : "#ccc"} />
-              <Tooltip cursor={{ fill: "transparent" }} contentStyle={{ borderRadius: "12px", border: "none", backgroundColor: "#1f2937", color: "#fff" }} />
-              <Legend wrapperStyle={{ paddingTop: "20px" }} />
-              <Bar dataKey={t("income", "إيرادات")} fill={COLORS.success} radius={[6, 6, 0, 0]} barSize={40} />
-              <Bar dataKey={t("expenses", "مصروفات")} fill={COLORS.danger} radius={[6, 6, 0, 0]} barSize={40} />
-              <Bar dataKey={t("netProfit", "صافي الربح")} fill={COLORS.info} radius={[6, 6, 0, 0]} barSize={40} />
-            </BarChart>
-          </ResponsiveContainer>
+        <div
+  className="
+    lg:col-span-2
+    bg-white dark:bg-gray-900
+    p-6
+    rounded-3xl
+    border border-gray-200 dark:border-gray-800
+    shadow-lg
+    hover:shadow-xl
+    transition-all
+    duration-300
+  "
+>
+          <div className="flex items-center gap-3 mb-6">
+    <span className="text-4xl">📈</span>
+
+    <div>
+        <h2 className="text-2xl font-bold text-gray-800 dark:text-white">
+            الأداء المالي
+        </h2>
+
+        <p className="text-sm text-gray-500">
+            الإيرادات والمصروفات وصافي الربح
+        </p>
+    </div>
+</div>
+          <ResponsiveContainer width="100%" height={350}>
+  <BarChart
+    data={financialBarData}
+    margin={{
+      top: 35,
+      right: 30,
+      left: 25,
+      bottom: 15,
+    }}
+  >
+    <CartesianGrid
+      strokeDasharray="3 3"
+      opacity={0.2}
+    />
+
+    <XAxis
+      dataKey="name"
+      tick={{ fontSize: 14 }}
+    />
+
+    <YAxis
+      width={70}
+      tickFormatter={(value) =>
+        Number(value).toLocaleString()
+      }
+    />
+
+    <Tooltip
+      formatter={(value) =>
+        Number(value).toLocaleString()
+      }
+      contentStyle={{
+  borderRadius: 16,
+  border: "1px solid #e5e7eb",
+  background: "#fff",
+  boxShadow: "0 10px 25px rgba(0,0,0,.12)",
+}}
+    />
+
+  <Legend
+  verticalAlign="bottom"
+  wrapperStyle={{
+    paddingTop: 20,
+  }}
+/>
+
+    <Bar
+      dataKey={t("income", "إيرادات")}
+      fill={COLORS.success}
+      radius={[8, 8, 0, 0]}
+      maxBarSize={60}
+      isAnimationActive
+animationDuration={1200}
+animationEasing="ease-out"
+    >
+      <LabelList
+        dataKey={t("income", "إيرادات")}
+        position="top"
+        formatter={(v) =>
+          Number(v).toLocaleString()
+        }
+      />
+    </Bar>
+
+    <Bar
+      dataKey={t("expenses", "مصروفات")}
+      fill={COLORS.danger}
+      radius={[8, 8, 0, 0]}
+      maxBarSize={60}
+    >
+      <LabelList
+        dataKey={t("expenses", "مصروفات")}
+        position="top"
+        formatter={(v) =>
+          Number(v).toLocaleString()
+        }
+      />
+    </Bar>
+
+    <Bar
+      dataKey={t("netProfit", "صافي الربح")}
+      fill={COLORS.info}
+      radius={[8, 8, 0, 0]}
+      maxBarSize={60}
+    >
+      <LabelList
+        dataKey={t("netProfit", "صافي الربح")}
+        position="top"
+        formatter={(v) =>
+          Number(v).toLocaleString()
+        }
+      />
+    </Bar>
+
+  </BarChart>
+</ResponsiveContainer>
         </div>
 
         {/* توزيع القضايا */}
-        <div className="bg-white dark:bg-gray-900 p-6 rounded-3xl shadow-sm border border-gray-100 dark:border-gray-800">
-          <h2 className="text-xl font-bold mb-2 text-gray-800 dark:text-white">⚖️ حالة القضايا</h2>
-          <ResponsiveContainer width="100%" height={300}>
+        <div
+  className="
+    bg-white dark:bg-gray-900
+    p-6
+    rounded-3xl
+    border border-gray-200 dark:border-gray-800
+    shadow-lg
+    hover:shadow-xl
+    transition-all
+    duration-300
+  "
+>
+          <div className="flex items-center gap-3 mb-6">
+  <div className="text-4xl">⚖️</div>
+
+  <div>
+    <h2 className="text-2xl font-bold text-gray-800 dark:text-white">
+      حالة القضايا
+    </h2>
+
+    <p className="text-sm text-gray-500 dark:text-gray-400">
+      توزيع القضايا المفتوحة والمغلقة
+    </p>
+  </div>
+</div>
+          <ResponsiveContainer width="100%" height={350}>
             <PieChart>
               <Pie
                 data={casePieData}
                 dataKey="value"
-                innerRadius={70}
-                outerRadius={100}
-                paddingAngle={5}
-                label={false}
+                innerRadius={75}
+outerRadius={110}
+paddingAngle={4}
+               label={({ name, percent }) =>
+  `${name} ${(percent * 100).toFixed(0)}%`
+}
+labelLine={false}
+isAnimationActive
+animationDuration={1200}
               >
                 <Cell fill={COLORS.teal} />
                 <Cell fill={COLORS.purple} />
               </Pie>
-              <Tooltip contentStyle={{ borderRadius: "12px", border: "none" }} />
+              <Tooltip
+  formatter={(value) => [`${value} قضية`, "العدد"]}
+  contentStyle={{
+    borderRadius: 16,
+    border: "1px solid #e5e7eb",
+    background: "#fff",
+    boxShadow: "0 10px 25px rgba(0,0,0,.12)",
+  }}
+/>
               <Legend verticalAlign="bottom" height={36} />
             </PieChart>
           </ResponsiveContainer>

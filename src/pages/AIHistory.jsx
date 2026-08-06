@@ -84,11 +84,7 @@ export default function AIHistory() {
   
       <div
   className="p-10"
-  dir={
-    i18n.language === "ar"
-      ? "rtl"
-      : "ltr"
-  }
+  dir="rtl"
 >
     
 

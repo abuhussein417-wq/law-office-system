@@ -6,7 +6,7 @@ export const exportCasesExcel = (cases) => {
   const data = cases.map((item) => ({
 
     "اسم العميل":
-      item.client || "",
+  item.clientName || item.client || "",
 
     "رقم القضية":
       item.caseNumber || "",
@@ -21,10 +21,22 @@ export const exportCasesExcel = (cases) => {
       item.status || "",
 
     "تاريخ الجلسة":
-      item.sessionDate || "",
+  item.sessionDate
+    ? new Intl.DateTimeFormat("en-GB").format(
+        new Date(item.sessionDate)
+      )
+    : "",
 
     "ملاحظات":
       item.notes || "",
+
+      
+"تاريخ الإنشاء":
+  item.createdAt?.toDate
+    ? new Intl.DateTimeFormat("en-GB").format(
+        item.createdAt.toDate()
+      )
+    : "",
 
   }));
 

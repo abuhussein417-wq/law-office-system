@@ -1,45 +1,33 @@
 import { useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
   collection,
   onSnapshot,
   addDoc,
   updateDoc,
+  deleteDoc,
   doc,
   serverTimestamp,
+  query,
+  orderBy,
 } from "firebase/firestore";
 
 import { db, auth } from "../firebase";
-import { useNavigate } from "react-router-dom";
+
 import { createNotification } from "../context/NotificationContext";
 import { logActivity } from "../utils/logActivity";
 
 import moment from "moment";
 import "moment/locale/ar";
 
-import {
-  Calendar,
-  momentLocalizer,
-} from "react-big-calendar";
-
-import withDragAndDropModule from "react-big-calendar/lib/addons/dragAndDrop";
-
-import "react-big-calendar/lib/css/react-big-calendar.css";
-import "react-big-calendar/lib/addons/dragAndDrop/styles.css";
-
-const withDragAndDrop =
-  withDragAndDropModule.default ||
-  withDragAndDropModule;
-
-const DnDCalendar =
-  withDragAndDrop(Calendar);
-
-moment.locale("ar");
-
-const localizer =
-  momentLocalizer(moment);
+import FullCalendarView from "../components/calendar/FullCalendarView";
+import EventDrawer from "../components/calendar/EventDrawer";
+import CreateEventModal from "../components/calendar/CreateEventModal";
+import DayEventsModal from "../components/calendar/DayEventsModal";
 
 export default function CalendarPage() {
-  const navigate = useNavigate();
+  const { t, i18n } = useTranslation();
+  const isArabic = i18n.language === "ar";
 
   const [sessions, setSessions] =
     useState([]);
@@ -49,12 +37,21 @@ export default function CalendarPage() {
 
   const [selectedEvent, setSelectedEvent] =
     useState(null);
-
+  const [showChangeDate, setShowChangeDate] = useState(false);
+const [newDate, setNewDate] = useState("");
   const [showCreateModal, setShowCreateModal] =
     useState(false);
-
+const [isEditMode, setIsEditMode] = useState(false);
+const [editingEvent, setEditingEvent] = useState(null);
   const [selectedDate, setSelectedDate] =
     useState(null);
+
+    const [showDayModal, setShowDayModal] = useState(false);
+const [dayEvents, setDayEvents] = useState({
+  date: "",
+  sessions: [],
+  tasks: [],
+}); 
 
   const [formData, setFormData] =
     useState({
@@ -74,9 +71,11 @@ export default function CalendarPage() {
   };
 
   useEffect(() => {
-    const unsubSessions =
-      onSnapshot(
-        collection(db, "sessions"),
+    const unsubSessions = onSnapshot(
+  query(
+    collection(db, "sessions"),
+    orderBy("date", "asc")
+  ),
         (snapshot) => {
           setSessions(
             snapshot.docs.map((doc) => ({
@@ -87,12 +86,14 @@ export default function CalendarPage() {
         }
       );
 
-    const unsubTasks =
-      onSnapshot(
+    const unsubTasks = onSnapshot(
+      query(
         collection(db, "tasks"),
-        (snapshot) => {
-          setTasks(
-            snapshot.docs.map((doc) => ({
+        orderBy("date", "asc")
+      ),
+      (snapshot) => {
+        setTasks(
+          snapshot.docs.map((doc) => ({
               id: doc.id,
               ...doc.data(),
             }))
@@ -106,79 +107,116 @@ export default function CalendarPage() {
     };
   }, []);
 
-  const events = useMemo(() => {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
 
-    const sessionEvents =
-      sessions.map((session) => ({
-        ...session,
-        eventType: "SESSION",
-       title: `⚖️ ${session.caseNumber || ""}
+  const handleMoreEvents = (info) => {
+
+  const date = moment(info.date).format("YYYY-MM-DD");
+
+  const daySessions = sessions.filter(
+    (item) => item.date === date
+  );
+
+  const dayTasks = tasks.filter(
+    (item) => item.date === date
+  );
+
+  setDayEvents({
+    date,
+    sessions: daySessions,
+    tasks: dayTasks,
+  });
+
+  setShowDayModal(true);
+};
+const events = useMemo(() => {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  const sessionEvents = sessions.map((session) => ({
+    id: session.id,
+
+    title: `⚖️ ${session.caseNumber || ""}
 👤 ${session.client || ""}`,
-        start: buildDate(session.date),
-        end: buildDate(session.date),
-        color:
-          new Date(session.date) < today &&
-          session.status !== "تمت"
-            ? "#dc2626"
-            : "#2563eb",
-      }));
 
-    const taskEvents =
-      tasks.map((task) => ({
-        ...task,
-        eventType: "TASK",
-        title: `✅ ${task.title}`,
-        start: buildDate(task.date),
-        end: buildDate(task.date),
-        color:
-          task.priority === "عالية"
-            ? "#ea580c"
-            : "#16a34a",
-      }));
+    start: buildDate(session.date),
+    end: buildDate(session.date),
 
-    return [
-      ...sessionEvents,
-      ...taskEvents,
-    ];
-  }, [sessions, tasks]);
+    backgroundColor:
+      new Date(session.date) < today &&
+      session.status !== "تمت"
+        ? "#dc2626"
+        : "#2563eb",
 
-  const counters = {
-    upcomingSessions:
-      sessions.filter(
-        (s) =>
-          new Date(s.date) >= new Date()
-      ).length,
+    borderColor:
+      new Date(session.date) < today &&
+      session.status !== "تمت"
+        ? "#dc2626"
+        : "#2563eb",
 
-    lateSessions:
-      sessions.filter(
-        (s) =>
-          new Date(s.date) < new Date() &&
-          s.status !== "تمت"
-      ).length,
+    editable: true,
+
+    extendedProps: {
+      ...session,
+      eventType: "SESSION",
+    },
+  }));
+
+  const taskEvents = tasks.map((task) => ({
+    id: task.id,
+
+    title: `✅ ${task.title}`,
+
+    start: buildDate(task.date),
+    end: buildDate(task.date),
+
+    backgroundColor:
+      task.priority === "عالية"
+        ? "#ea580c"
+        : "#16a34a",
+
+    borderColor:
+      task.priority === "عالية"
+        ? "#ea580c"
+        : "#16a34a",
+
+    editable: true,
+
+    extendedProps: {
+      ...task,
+      eventType: "TASK",
+    },
+  }));
+
+  return [...sessionEvents, ...taskEvents];
+}, [sessions, tasks]);
+
+ const counters = useMemo(() => {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  return {
+    upcomingSessions: sessions.filter((s) => {
+      const sessionDate = new Date(s.date);
+      sessionDate.setHours(0, 0, 0, 0);
+      return sessionDate >= today;
+    }).length,
+
+    lateSessions: sessions.filter((s) => {
+      const sessionDate = new Date(s.date);
+      sessionDate.setHours(0, 0, 0, 0);
+      return sessionDate < today && s.status !== "تمت";
+    }).length,
 
     tasksCount: tasks.length,
 
-    highPriorityTasks:
-      tasks.filter(
-        (t) => t.priority === "عالية"
-      ).length,
+    highPriorityTasks: tasks.filter(
+      (t) => t.priority === "عالية"
+    ).length,
 
-    total:
-      sessions.length + tasks.length,
+    total: sessions.length + tasks.length,
   };
+}, [sessions, tasks]);
 
-  const eventStyleGetter = (event) => ({
-    style: {
-      backgroundColor:
-        event.color,
-      borderRadius: "8px",
-      color: "#fff",
-      border: "none",
-      padding: "4px",
-    },
-  });
 
  const handleEventDrop = async ({
   event,
@@ -238,12 +276,141 @@ export default function CalendarPage() {
   const handleCreateEvent = async (e) => {
     e.preventDefault();
 
+    if (isEditMode) {
+
+  try {
+
+    const collectionName =
+      editingEvent.eventType === "SESSION"
+        ? "sessions"
+        : "tasks";
+
+    const updateData =
+      editingEvent.eventType === "SESSION"
+        ? {
+            caseNumber: formData.caseNumber,
+            client: formData.client,
+            court: formData.court,
+            notes: formData.notes,
+          }
+        : {
+            title: formData.title,
+            employee: formData.employee,
+            priority: formData.priority,
+          };
+
+    await updateDoc(
+      doc(db, collectionName, editingEvent.id),
+      updateData
+    );
+
+    await createNotification({
+      userId: auth.currentUser?.uid,
+      message: "✏️ تم تعديل الحدث",
+      type: "CALENDAR",
+    });
+
+    await logActivity({
+      action: "UPDATE_CALENDAR_EVENT",
+      user: auth.currentUser,
+      entityType: editingEvent.eventType,
+      targetId: editingEvent.id,
+      targetName:
+        editingEvent.eventType === "SESSION"
+          ? formData.caseNumber
+          : formData.title,
+    });
+
+    setIsEditMode(false);
+    setEditingEvent(null);
+    setShowCreateModal(false);
+
+    setFormData({
+      type: "session",
+      title: "",
+      employee: "",
+      priority: "متوسطة",
+      caseNumber: "",
+      client: "",
+      court: "",
+      notes: "",
+    });
+
+    return;
+
+  } catch (error) {
+    console.error(error);
+    return;
+  }
+}
+
+
+if (formData.type === "case") {
+
+  const caseRef = await addDoc(
+    collection(db, "cases"),
+    {
+      caseNumber: formData.caseNumber,
+      clientName: formData.client,
+      court: formData.court,
+      caseType: formData.caseType || "",
+      status: formData.status || "جديدة",
+      notes: formData.notes,
+      createdAt: serverTimestamp(),
+      createdBy: auth.currentUser?.displayName || "admin",
+      isArchived: false,
+    }
+  );
+
+  await addDoc(
+    collection(db, "sessions"),
+    {
+      caseId: caseRef.id,
+      caseNumber: formData.caseNumber,
+      client: formData.client,
+      court: formData.court,
+      notes: formData.notes,
+      status: "قادمة",
+      date: moment(selectedDate).format("YYYY-MM-DD"),
+      createdAt: serverTimestamp(),
+    }
+  );
+
+  await logActivity({
+    action: "CREATE_CASE_FROM_CALENDAR",
+    user: auth.currentUser,
+    entityType: "CASE",
+    targetId: caseRef.id,
+    targetName: formData.caseNumber,
+  });
+  await createNotification({
+  userId: auth.currentUser?.uid,
+  message: "⚖️ تم إنشاء قضية جديدة",
+  type: "CASE",
+});
+
+setShowCreateModal(false);
+
+setFormData({
+  type: "session",
+  title: "",
+  employee: "",
+  priority: "متوسطة",
+  caseNumber: "",
+  client: "",
+  court: "",
+  notes: "",
+});
+
+return;
+
+}
     try {
       if (formData.type === "session") {
         const docRef = await addDoc(
           collection(db, "sessions"),
           {
-            caseId: "",
+            caseId: formData.caseId || "",
             caseNumber:
               formData.caseNumber,
             client:
@@ -334,6 +501,84 @@ export default function CalendarPage() {
       console.error(error);
     }
   };
+  const handleDeleteEvent = async (event) => {
+  if (!window.confirm("هل تريد حذف هذا الحدث؟")) return;
+
+  try {
+    const collectionName =
+      event.eventType === "SESSION"
+        ? "sessions"
+        : "tasks";
+
+    await deleteDoc(
+      doc(db, collectionName, event.id)
+    );
+
+    await createNotification({
+      userId: auth.currentUser?.uid,
+      message: `🗑 تم حذف ${event.title}`,
+      type: "CALENDAR",
+    });
+
+    await logActivity({
+      action: "DELETE_CALENDAR_EVENT",
+      user: auth.currentUser,
+      entityType: event.eventType,
+      targetId: event.id,
+      targetName: event.title,
+    });
+
+    setSelectedEvent(null);
+
+  } catch (error) {
+    console.error(error);
+  }
+};
+const handleChangeDate = async (event) => {
+  const newDate = prompt(
+    "أدخل التاريخ الجديد (YYYY-MM-DD)",
+    event.date
+  );
+
+  if (!newDate) return;
+
+  try {
+    const collectionName =
+      event.eventType === "SESSION"
+        ? "sessions"
+        : "tasks";
+
+    await updateDoc(
+      doc(db, collectionName, event.id),
+      {
+        date: newDate,
+      }
+    );
+
+    await createNotification({
+      userId: auth.currentUser?.uid,
+      message: `📅 تم تغيير موعد ${event.title}`,
+      type: "CALENDAR",
+    });
+
+    await logActivity({
+      action: "CHANGE_EVENT_DATE",
+      user: auth.currentUser,
+      entityType: event.eventType,
+      targetId: event.id,
+      targetName: event.title,
+      details: {
+        newDate,
+      },
+    });
+
+    setShowChangeDate(false);
+    setSelectedEvent(null);
+
+  } catch (error) {
+    console.error(error);
+  }
+};
 
   return (
     <div
@@ -342,35 +587,35 @@ export default function CalendarPage() {
     >
       <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-6">
         <div className="bg-green-600 text-white p-4 rounded-xl">
-          <h3>القادمة</h3>
+          <h3>{t("calendar.upcoming", "Upcoming")}</h3>
           <p className="text-2xl font-bold">
             {counters.upcomingSessions}
           </p>
         </div>
 
         <div className="bg-red-600 text-white p-4 rounded-xl">
-          <h3>المتأخرة</h3>
+          <h3>{t("calendar.late", "Late")}</h3>
           <p className="text-2xl font-bold">
             {counters.lateSessions}
           </p>
         </div>
 
         <div className="bg-yellow-500 text-white p-4 rounded-xl">
-          <h3>المهام</h3>
+          <h3>{t("tasks", "Tasks")}</h3>
           <p className="text-2xl font-bold">
             {counters.tasksCount}
           </p>
         </div>
 
         <div className="bg-orange-600 text-white p-4 rounded-xl">
-          <h3>العاجلة</h3>
+          <h3>{t("calendar.highPriority", "High priority")}</h3>
           <p className="text-2xl font-bold">
             {counters.highPriorityTasks}
           </p>
         </div>
 
         <div className="bg-blue-600 text-white p-4 rounded-xl">
-          <h3>الإجمالي</h3>
+          <h3>{t("calendar.total", "Total")}</h3>
           <p className="text-2xl font-bold">
             {counters.total}
           </p>
@@ -378,247 +623,144 @@ export default function CalendarPage() {
       </div>
 
       <div className="bg-white p-6 rounded-2xl shadow">
-        <DnDCalendar
-          localizer={localizer}
-          events={events}
-          startAccessor="start"
-          endAccessor="end"
-          selectable
-          popup
-          style={{
-            height: 700,
-          }}
-          eventPropGetter={
-            eventStyleGetter
-          }
-          onEventDrop={
-            handleEventDrop
-          }
-          onSelectSlot={(
-            slotInfo
-          ) => {
-            setSelectedDate(
-              slotInfo.start
-            );
+<FullCalendarView
+  events={events}
+  onDateClick={(info) => {
+    setSelectedDate(info.date);
+    setShowCreateModal(true);
+    
+  }}
+  onEventClick={(info) => {
+    const event = info.event;
 
-            setShowCreateModal(
-              true
-            );
-          }}
-          onSelectEvent={async (
-            event
-          ) => {
-            setSelectedEvent(
-              event
-            );
+    setSelectedEvent({
+      id: event.id,
+      title: event.title,
+      date: event.startStr,
+      ...event.extendedProps,
+    });
+  }}
+  onEventDrop={(info) => {
+  handleEventDrop({
+    event: {
+      id: info.event.id,
+      title: info.event.title,
+      ...info.event.extendedProps,
+    },
+    start: info.event.start,
+  });
+}}
+onMoreClick={handleMoreEvents}
 
-            await logActivity({
-              action:
-                "VIEW_CALENDAR_EVENT",
-              user:
-                auth.currentUser,
-              entityType:
-                event.eventType,
-              targetId:
-                event.id,
-              targetName:
-                event.title,
-            });
-          }}
-        />
-      </div>
+/>    
 
-      {selectedEvent && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-2xl p-6 w-[500px]">
-            <h2 className="text-xl font-bold mb-4">
-              {selectedEvent.title}
-            </h2>
+  </div>
 
-            <div className="space-y-2">
-              <p>
-                📅{" "}
-                {selectedEvent.date}
-              </p>
+  <EventDrawer
+  open={!!selectedEvent}
+  event={selectedEvent}
+  onClose={() => setSelectedEvent(null)}
+  onDelete={handleDeleteEvent}
+  onChangeDate={handleChangeDate}
+  onEdit={(event) => {
 
-              {selectedEvent.eventType ===
-                "SESSION" && (
-                <>
-                  <p>
-                    👤{" "}
-                    {selectedEvent.client}
-                  </p>
+    setSelectedEvent(null);
 
-                  <p>
-                    ⚖️{" "}
-                    {selectedEvent.caseNumber}
-                  </p>
+    setIsEditMode(true);
 
-                  <p>
-                    🏛️{" "}
-                    {selectedEvent.court}
-                  </p>
+    setEditingEvent(event);
 
-                  <p>
-                    📝{" "}
-                    {selectedEvent.notes}
-                  </p>
-                </>
-              )}
+    setFormData({
+      type:
+        event.eventType === "SESSION"
+          ? "session"
+          : "task",
 
-              {selectedEvent.eventType ===
-                "TASK" && (
-                <>
-                  <p>
-                    👨‍💼{" "}
-                    {selectedEvent.employee}
-                  </p>
+      title: event.title || "",
+      employee: event.employee || "",
+      priority: event.priority || "متوسطة",
 
-                  <p>
-                    🔥{" "}
-                    {selectedEvent.priority}
-                  </p>
+      caseId: event.caseId || "",
+      caseNumber: event.caseNumber || "",
+      client: event.client || "",
+      court: event.court || "",
+      notes: event.notes || "",
+    });
 
-                  <p>
-                    📌{" "}
-                    {selectedEvent.status}
-                  </p>
-                </>
-              )}
-            </div>
+    setSelectedDate(new Date(event.date));
 
-            <div className="mt-6 flex gap-2">
-              {selectedEvent.caseId && (
-                <button
-                  onClick={() => navigate("/cases")}
-                  className="flex-1 bg-blue-600 text-white p-3 rounded-xl"
-                >
-                  ⚖️ فتح القضية
-                </button>
-              )}
+    setShowCreateModal(true);
 
-              <button
-                onClick={() =>
-                  setSelectedEvent(null)
-                }
-                className="flex-1 bg-gray-200 p-3 rounded-xl"
-              >
-                إغلاق
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+   }}
+/>
+      <CreateEventModal
+        open={showCreateModal}
+        formData={formData}
+        setFormData={setFormData}
+        onSubmit={handleCreateEvent}
+        onClose={() => {
+          setShowCreateModal(false);
 
-      {showCreateModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <form
-            onSubmit={
-              handleCreateEvent
-            }
-            className="bg-white p-6 rounded-2xl w-[500px]"
-          >
-            <h2 className="text-xl font-bold mb-4">
-              إضافة حدث جديد
-            </h2>
+          setFormData({
+            type: "session",
+            title: "",
+            employee: "",
+            priority: "متوسطة",
+            caseNumber: "",
+            client: "",
+            court: "",
+            notes: "",
+          });
+        }}
+      />
+<DayEventsModal
+  open={showDayModal}
+  date={dayEvents.date}
+  sessions={dayEvents.sessions}
+  tasks={dayEvents.tasks}
+  onClose={() => setShowDayModal(false)}
+  onEventClick={(item, type) => {
 
-            <select
-              className="w-full border p-3 rounded-xl mb-3"
-              value={
-                formData.type
-              }
-              onChange={(e) =>
-                setFormData({
-                  ...formData,
-                  type:
-                    e.target.value,
-                })
-              }
-            >
-              <option value="session">
-                جلسة
-              </option>
-              <option value="task">
-                مهمة
-              </option>
-            </select>
+    setShowDayModal(false);
 
-            {formData.type ===
-            "session" ? (
-              <>
-                <input
-                  placeholder="رقم القضية"
-                  className="w-full border p-3 rounded-xl mb-3"
-                  onChange={(e) =>
-                    setFormData({
-                      ...formData,
-                      caseNumber:
-                        e.target.value,
-                    })
-                  }
-                />
+    setSelectedEvent({
+      ...item,
+      eventType: type,
+      date: item.date,
+      title: type === "SESSION"
+        ? item.caseNumber
+        : item.title,
+    });
 
-                <input
-                  placeholder="اسم العميل"
-                  className="w-full border p-3 rounded-xl mb-3"
-                  onChange={(e) =>
-                    setFormData({
-                      ...formData,
-                      client:
-                        e.target.value,
-                    })
-                  }
-                />
+  }}
 
-                <input
-                  placeholder="المحكمة"
-                  className="w-full border p-3 rounded-xl mb-3"
-                  onChange={(e) =>
-                    setFormData({
-                      ...formData,
-                      court:
-                        e.target.value,
-                    })
-                  }
-                />
-              </>
-            ) : (
-              <>
-                <input
-                  placeholder="عنوان المهمة"
-                  className="w-full border p-3 rounded-xl mb-3"
-                  onChange={(e) =>
-                    setFormData({
-                      ...formData,
-                      title:
-                        e.target.value,
-                    })
-                  }
-                />
+  onCreate={(type) => {
 
-                <input
-                  placeholder="الموظف"
-                  className="w-full border p-3 rounded-xl mb-3"
-                  onChange={(e) =>
-                    setFormData({
-                      ...formData,
-                      employee:
-                        e.target.value,
-                    })
-                  }
-                />
-              </>
-            )}
+    setShowDayModal(false);
 
-            <button
-              type="submit"
-              className="w-full bg-blue-600 text-white p-3 rounded-xl"
-            >
-              حفظ
-            </button>
-          </form>
-        </div>
-      )}
+    setSelectedDate(new Date(dayEvents.date));
+
+    setFormData({
+      type,
+      title: "",
+      employee: "",
+      priority: "متوسطة",
+      caseNumber: "",
+      client: "",
+      court: "",
+      notes: "",
+    });
+
+    setShowCreateModal(true);
+
+  }}
+/>
+    
+
     </div>
   );
 }
+         
+      
+    
+    

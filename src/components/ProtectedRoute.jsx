@@ -1,4 +1,5 @@
 import { Navigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { useAuth } from "../context/AuthContext";
 
 export default function ProtectedRoute({
@@ -12,13 +13,15 @@ export default function ProtectedRoute({
     loading,
     hasPermission,
     isSuperAdmin,
+    canManagePermissions,
   } = useAuth();
+  const { t } = useTranslation();
 
   // 1. حالة التحميل
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-screen">
-        جاري التحقق من الصلاحيات...
+        {t("auth.loadingPermissions", "Checking permissions...")}
       </div>
     );
   }
@@ -28,8 +31,8 @@ export default function ProtectedRoute({
     return <Navigate to="/login" replace />;
   }
 
-  // 3. السوبر أدمن يتجاوز جميع القيود (Security Bypass)
-  if (isSuperAdmin) {
+  // 3. السوبر أدمن أو المدير/المحامي الأساسي يتجاوزان القيود الأساسية
+  if (isSuperAdmin || canManagePermissions) {
     return children;
   }
 
@@ -37,7 +40,7 @@ export default function ProtectedRoute({
   if (permission && !hasPermission(permission)) {
     return (
       <div className="flex h-screen items-center justify-center text-red-500 font-bold text-xl">
-        🚫 غير مصرح لك بالوصول لهذه الصفحة
+        {t("auth.accessDenied", "🚫 You are not authorized to access this page")}
       </div>
     );
   }
@@ -46,7 +49,7 @@ export default function ProtectedRoute({
   if (roles.length > 0 && !roles.includes(role)) {
     return (
       <div className="flex h-screen items-center justify-center text-red-500 font-bold text-xl">
-        🚫 غير مصرح لك بالدخول لهذه القسم
+        {t("auth.accessDeniedRole", "🚫 You are not authorized to access this section")}
       </div>
     );
   }

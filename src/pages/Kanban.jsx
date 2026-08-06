@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 import {
   collection,
-  getDocs,
+  onSnapshot,
   doc,
   updateDoc,
 } from "firebase/firestore";
@@ -27,26 +27,27 @@ import { logActivity } from "../utils/logActivity";
 
 
 export default function Kanban() {
-
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const isArabic = i18n?.language?.startsWith("ar");
   const [tasks, setTasks] = useState([]);
 
-  const getTasks = async () => {
-    const data = await getDocs(
-      collection(db, "tasks")
-    );
+ 
 
-    setTasks(
-      data.docs.map((doc) => ({
-        id: doc.id,
-        ...doc.data(),
-      }))
-    );
-  };
+ useEffect(() => {
+  const unsub = onSnapshot(
+    collection(db, "tasks"),
+    (snapshot) => {
+      setTasks(
+        snapshot.docs.map((doc) => ({
+          id: doc.id,
+          ...doc.data(),
+        }))
+      );
+    }
+  );
 
-  useEffect(() => {
-    getTasks();
-  }, []);
+  return () => unsub();
+}, []);
 
   const handleDragEnd = async (
     result
@@ -74,20 +75,20 @@ export default function Kanban() {
       );
 
 
-      await logActivity({
+     const task = tasks.find(
+  (t) => t.id === taskId
+);
+
+await logActivity({
   action: "MOVE_TASK_KANBAN",
   user: auth.currentUser,
   entityType: "TASK",
   targetId: taskId,
- targetName: task?.title || taskId,
+  targetName: task?.title || taskId,
   details: {
     newStatus,
   },
 });
-const task = tasks.find(
-  (t) => t.id === taskId
-);
-
 await createNotification({
   userId: auth.currentUser?.uid,
   message: "📋 تم تحديث حالة مهمة من لوحة Kanban",
@@ -157,11 +158,7 @@ await createNotification({
     >
       <div
         className="p-10"
-        dir={
-  i18n.language === "ar"
-    ? "rtl"
-    : "ltr"
-}
+        dir={isArabic ? "rtl" : "ltr"}
       >
         <div className="flex justify-between items-center mb-10">
           <div>

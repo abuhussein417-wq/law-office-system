@@ -5,63 +5,105 @@ import { useTranslation } from "react-i18next";
 import { useAuth } from "../context/AuthContext";
 
 const actionLabels = {
-  CREATE_USER: "➕ إنشاء مستخدم", UPDATE_USER: "✏️ تعديل مستخدم", DELETE_USER: "🚫 حذف مستخدم",
-  CREATE_CLIENT: "➕ إنشاء عميل", UPDATE_CLIENT: "✏️ تعديل عميل", DELETE_CLIENT: "🗑️ حذف عميل",
-  CREATE_CASE: "➕ إنشاء قضية", UPDATE_CASE: "✏️ تعديل قضية", DELETE_CASE: "🗑️ حذف قضية",
-  CREATE_SESSION: "📅 إنشاء جلسة", UPDATE_SESSION: "📅 تعديل جلسة", DELETE_SESSION: "🗑️ حذف جلسة",
-  CREATE_TASK: "✅ إنشاء مهمة", UPDATE_TASK: "✏️ تعديل مهمة", DELETE_TASK: "🗑️ حذف مهمة",
-  UPDATE_ROLE: "👤 تغيير دور مستخدم", UPDATE_PERMISSION: "🔐 تعديل صلاحية",
-  LOGIN: "🔓 تسجيل دخول", LOGOUT: "🔒 تسجيل خروج",
-  CREATE_MONEY: "💰 إضافة حركة مالية",
-UPDATE_MONEY: "✏️ تعديل حركة مالية",
-DELETE_MONEY: "🗑️ حذف حركة مالية",
+// Auth
+LOGIN: "🔓 تسجيل دخول",
+LOGOUT: "🔒 تسجيل خروج",
 
+// Users
+CREATE_USER: "➕ إنشاء مستخدم",
+UPDATE_USER: "✏️ تعديل مستخدم",
+DELETE_USER: "🗑️ حذف مستخدم",
+UPDATE_ROLE: "👤 تغيير دور مستخدم",
+UPDATE_PERMISSION: "🔐 تعديل صلاحية",
 
-CREATE_NOTIFICATION: "🔔 إنشاء إشعار",
-DELETE_NOTIFICATION: "❌ حذف إشعار",
+// Clients
+CREATE_CLIENT: "➕ إنشاء عميل",
+UPDATE_CLIENT: "✏️ تعديل عميل",
+DELETE_CLIENT: "🗑️ حذف عميل",
+VIEW_CLIENT: "👁️ عرض العميل",
+VIEW_CLIENT_PROFILE: "📂 فتح ملف العميل",
+VIEW_CLIENT_DETAILS: "📋 عرض تفاصيل العميل",
+EXPORT_CLIENTS_EXCEL: "📊 تصدير العملاء Excel",
+EXPORT_CLIENTS_PDF: "📄 تصدير العملاء PDF",
 
-CREATE_BACKUP: "💾 إنشاء نسخة احتياطية",
-RESTORE_BACKUP: "♻️ استعادة نسخة احتياطية",
-VIEW_CLIENT: "👁️ عرض ملف عميل",EXPORT_CLIENTS: "📊 تصدير العملاء",
-VIEW_CASE: "👁️ عرض قضية",
-VIEW_SESSION: "👁️ عرض جلسة",
-VIEW_TASK: "👁️ عرض مهمة",
-VIEW_CLIENT: "👁️ عرض ملف عميل",
-EXPORT_CASES: "📊 تصدير القضايا",
-EXPORT_SESSIONS: "📊 تصدير الجلسات",
-EXPORT_TASKS: "📊 تصدير المهام",
-EXPORT_CLIENTS: "📊 تصدير العملاء",
-EXPORT_CLIENTS: "📊 تصدير العملاء Excel",
-OPEN_CLIENT_PROFILE: "📂 فتح ملف العميل",
+// Cases
+CREATE_CASE: "⚖️ إنشاء قضية",
+UPDATE_CASE: "✏️ تعديل قضية",
+DELETE_CASE: "🗑️ حذف قضية",
 VIEW_CASE: "👁️ عرض قضية",
 EXPORT_CASES_EXCEL: "📊 تصدير القضايا Excel",
 EXPORT_CASES_PDF: "📄 تصدير القضايا PDF",
-VIEW_SESSION: "👁️ عرض جلسة",
-MARK_NOTIFICATION_READ: "👁️ قراءة إشعار",
-MARK_ALL_NOTIFICATIONS_READ: "👁️ قراءة جميع الإشعارات",
 
-DELETE_NOTIFICATION: "🗑️ حذف إشعار",
-DELETE_ALL_NOTIFICATIONS: "🗑️ حذف جميع الإشعارات",
+// Sessions
+CREATE_SESSION: "📅 إنشاء جلسة",
+UPDATE_SESSION: "✏️ تعديل جلسة",
+DELETE_SESSION: "🗑️ حذف جلسة",
+VIEW_SESSION: "👁️ عرض جلسة",
+CHANGE_SESSION_STATUS: "📌 تغيير حالة الجلسة",
+OPEN_SESSION_FORM: "📝 فتح نموذج الجلسة",
+EXPORT_SESSIONS_EXCEL: "📊 تصدير الجلسات Excel",
+EXPORT_SESSIONS_PDF: "📄 تصدير الجلسات PDF",
+
+// Tasks
 CREATE_TASK: "✅ إنشاء مهمة",
 UPDATE_TASK: "✏️ تعديل مهمة",
 DELETE_TASK: "🗑️ حذف مهمة",
-
-UPDATE_TASK_STATUS: "📌 تغيير حالة مهمة",
-ADD_TASK_COMMENT: "💬 إضافة تعليق على مهمة",
 VIEW_TASK: "👁️ عرض مهمة",
+UPDATE_TASK_STATUS: "📌 تغيير حالة مهمة",
+ADD_TASK_COMMENT: "💬 إضافة تعليق",
+
+// Money
+CREATE_MONEY: "💰 إضافة حركة مالية",
+UPDATE_MONEY: "✏️ تعديل حركة مالية",
+DELETE_MONEY: "🗑️ حذف حركة مالية",
+
+// Notifications
+CREATE_NOTIFICATION: "🔔 إنشاء إشعار",
+MARK_NOTIFICATION_READ: "👁️ قراءة إشعار",
+MARK_ALL_NOTIFICATIONS_READ: "👁️ قراءة جميع الإشعارات",
+DELETE_NOTIFICATION: "🗑️ حذف إشعار",
+DELETE_ALL_NOTIFICATIONS: "🗑️ حذف جميع الإشعارات",
+
+// Backup
+CREATE_BACKUP: "💾 إنشاء نسخة احتياطية",
+RESTORE_BACKUP: "♻️ استعادة نسخة احتياطية",
+
+// Calendar
 MOVE_CALENDAR_EVENT: "📅 نقل حدث بالتقويم",
-  VIEW_CALENDAR_EVENT: "👁️ عرض حدث",
-  UPDATE_TASK_STATUS: "✅ تحديث حالة مهمة",
-  CREATE_CASE: "⚖️ إنشاء قضية",
-  UPDATE_CASE: "✏️ تعديل قضية",
-  DELETE_CASE: "🗑️ حذف قضية",
+VIEW_CALENDAR_EVENT: "👁️ عرض حدث",
+
+UPLOAD_CASE_FILES: "📁 رفع ملفات القضية",
+EDIT_CASE_FORM_OPEN: "✏️ فتح نموذج تعديل القضية",
+CANCEL_CASE_EDIT: "❌ إلغاء تعديل القضية",
+OPEN_CLIENT_PROFILE: "📂 فتح ملف العميل",
+
+ADD_INCOME: "💰 إضافة إيراد",
+ADD_EXPENSE: "💸 إضافة مصروف",
+UPDATE_MONEY_RECORD: "✏️ تعديل حركة مالية",
+DELETE_MONEY_RECORD: "🗑️ حذف حركة مالية",
+EXPORT_MONEY_EXCEL: "📊 تصدير المالية Excel",
+
 };
 
 const typeIcons = {
-  USER: "👤", CLIENT: "🧑‍💼", CASE: "⚖️", SESSION: "📅", TASK: "✅",
+  USER: "👤",
+  CLIENT: "🧑‍💼",
+  CASE: "⚖️",
+  SESSION: "📅",
+  TASK: "✅",
   MONEY: "💰",
-NOTIFICATION: "🔔",
-BACKUP: "💾",
+  NOTIFICATION: "🔔",
+  BACKUP: "💾",
+  AI: "🤖",
+  REPORT: "📊",
+  AUDIT: "📜",
+  CALENDAR: "🗓️",
+  CASE_FILE: "📁",
+  SEARCH: "🔍",
+FILE: "📁",
+AUTH: "🔐",
+  
+  
 };
 
 export default function ActivityLogs() {
@@ -83,8 +125,23 @@ export default function ActivityLogs() {
   if (action.includes("RESTORE")) return "border-r-yellow-500";
   if (action === "LOGIN") return "border-r-emerald-500";
   if (action === "LOGOUT") return "border-r-orange-500";
+  if (action.includes("CHANGE"))
+  return "border-r-indigo-500";
 
   return "border-r-gray-300";
+};
+
+const getSeverityBadge = (severity) => {
+  switch (severity) {
+    case "high":
+      return "bg-red-100 text-red-700";
+
+    case "medium":
+      return "bg-yellow-100 text-yellow-700";
+
+    default:
+      return "bg-green-100 text-green-700";
+  }
 };
 
   useEffect(() => {
@@ -143,20 +200,21 @@ export default function ActivityLogs() {
           className="flex-1 border p-4 rounded-2xl shadow-sm dark:bg-gray-800 dark:border-gray-700 dark:text-white"
         />
         <select
-          className="border p-4 rounded-2xl dark:bg-gray-800 dark:text-white"
-          value={filterType}
-          onChange={(e) => setFilterType(e.target.value)}
-        >
-          <option value="all">الكل</option>
-          <option value="CREATE">إنشاء</option>
-          <option value="UPDATE">تعديل</option>
-          <option value="DELETE">حذف</option>
-          <option value="LOGIN">تسجيل دخول</option>
-          <option value="LOGOUT">تسجيل خروج</option>
-          <option value="VIEW">عرض</option>
-          <option value="EXPORT">تصدير</option>
-          <option value="RESTORE">استعادة</option>
-        </select>
+  className="border p-4 rounded-2xl dark:bg-gray-800 dark:text-white"
+  value={filterType}
+  onChange={(e) => setFilterType(e.target.value)}
+>
+  <option value="all">الكل</option>
+  <option value="CREATE">إنشاء</option>
+  <option value="UPDATE">تعديل</option>
+  <option value="DELETE">حذف</option>
+  <option value="LOGIN">تسجيل دخول</option>
+  <option value="LOGOUT">تسجيل خروج</option>
+  <option value="VIEW">عرض</option>
+  <option value="EXPORT">تصدير</option>
+  <option value="CHANGE">تغيير حالة</option>
+  <option value="RESTORE">استعادة</option>
+</select>
       </div>
 
       <div className="grid grid-cols-1 gap-4">
@@ -171,9 +229,28 @@ export default function ActivityLogs() {
           return (
             <div key={log.id} className={`bg-white dark:bg-gray-900 p-6 rounded-3xl shadow border-r-8 ${getLogColor(log.action)}`}>
               <div className="flex justify-between items-start mb-3">
-                <h2 className="text-xl font-bold dark:text-white">{actionLabels[log.action] || log.action}</h2>
-                <span className="text-xs text-gray-400">{logDate ? logDate.toLocaleString("ar-EG") : "---"}</span>
-              </div>
+
+  <div>
+    <h2 className="text-xl font-bold dark:text-white">
+      {actionLabels[log.action] || log.action}
+    </h2>
+
+    <span
+      className={`inline-block mt-2 px-3 py-1 rounded-full text-xs font-bold ${getSeverityBadge(
+        log.severity
+      )}`}
+    >
+      {log.severity || "low"}
+    </span>
+  </div>
+
+  <span className="text-xs text-gray-400">
+    {logDate
+      ? logDate.toLocaleString("ar-EG")
+      : "---"}
+  </span>
+
+</div>
               <div className="flex flex-col gap-1 text-sm text-gray-600 dark:text-gray-300">
                 <span className="font-semibold">👤 {log.userName || "مستخدم غير معروف"}</span>
                 {log.userEmail && <span>📧 {log.userEmail}</span>}
@@ -181,7 +258,9 @@ export default function ActivityLogs() {
               <div className="mt-3 text-sm text-gray-500">
 {typeIcons[log.entityType] || "📄"} النوع: {log.entityType || "-"}              </div>
               <div className="mt-1 text-sm text-gray-500">العنصر: {log.targetName || "-"}</div>
-              {Object.keys(log.details || {}).length > 0 && (
+              
+                {log.details &&
+Object.keys(log.details).length > 0 && (
                 <div className="mt-3 p-3 bg-gray-100 dark:bg-gray-800 rounded-xl text-sm dark:text-gray-200 max-h-40 overflow-y-auto">
                   {Object.entries(log.details || {}).map(([key, value]) => (
                     <div key={key} className="flex justify-between items-center gap-2 py-1 border-b border-gray-200 dark:border-gray-700">

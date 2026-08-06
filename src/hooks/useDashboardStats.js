@@ -2,69 +2,178 @@ import { useMemo } from "react";
 
 export const useDashboardStats = (data, today) => {
   return useMemo(() => {
-    if (!data) return { 
-      clientsCount: 0, usersCount: 0, filesCount: 0, 
-      casesCount: 0, openCases: 0, closedCases: 0, 
-      tasksCount: 0, completedTasks: 0, completionRate: 0,
-      todaySessions: 0, upcomingSessions: 0, overdueSessions: 0, sessionsCount: 0, 
-      totalIncome: 0, incomeThisMonth: 0, averageIncomePerCase: 0
+    const emptyStats = {
+      clientsCount: 0,
+      usersCount: 0,
+      filesCount: 0,
+
+      casesCount: 0,
+      openCases: 0,
+      closedCases: 0,
+
+      openTasks: 0,
+      completedTasks: 0,
+      completionRate: 0,
+
+      sessionsCount: 0,
+      todaySessions: 0,
+      upcomingSessions: 0,
+      overdueSessions: 0,
+
+      totalIncome: 0,
+      incomeThisMonth: 0,
+      averageIncomePerCase: 0,
     };
 
-    const parseDate = (date) => {
-      if (!date) return null;
-      const d = new Date(`${date}T00:00:00`);
-      if (isNaN(d.getTime())) return null;
-      d.setHours(0, 0, 0, 0);
-      return d;
+    if (!data) return emptyStats;
+
+    const parseDate = (value) => {
+      if (!value) return null;
+
+      try {
+        const date =
+          typeof value?.toDate === "function"
+            ? value.toDate()
+            : new Date(value);
+
+        if (isNaN(date.getTime())) return null;
+
+        date.setHours(0, 0, 0, 0);
+
+        return date;
+      } catch {
+        return null;
+      }
     };
 
     const now = new Date();
-    const todayStr = today.toISOString().split("T")[0];
     const currentMonth = now.getMonth();
     const currentYear = now.getFullYear();
 
-    const totalIncome = data.money
-      ?.filter((m) => m.type === "income")
-      .reduce((acc, m) => acc + Number(m.amount || 0), 0) || 0;
+    const todayStr = today.toISOString().split("T")[0];
+
+    // ===== الإيرادات =====
+
+    const incomeTransactions =
+      data.money?.filter((m) => m.type === "income") || [];
+
+    const totalIncome = incomeTransactions.reduce(
+      (sum, item) => sum + Number(item.amount || 0),
+      0
+    );
+
+    const incomeThisMonth = incomeTransactions
+      .filter((item) => {
+        const date = parseDate(item.date);
+
+        if (!date) return false;
+
+        return (
+          date.getMonth() === currentMonth &&
+          date.getFullYear() === currentYear
+        );
+      })
+      .reduce((sum, item) => sum + Number(item.amount || 0), 0);
+
+    // ===== القضايا =====
+
+    const casesCount = data.cases?.length || 0;
+
+    const openCases =
+      data.cases?.filter(
+        (c) =>
+          c.status !== "مغلقة" &&
+          c.status !== "closed"
+      ).length || 0;
+
+    const closedCases =
+      data.cases?.filter(
+        (c) =>
+          c.status === "مغلقة" ||
+          c.status === "closed"
+      ).length || 0;
+
+    // ===== المهام =====
+
+    const totalTasks = data.tasks?.length || 0;
+
+   const completedTasks =
+  data.tasks?.filter(
+    (t) =>
+      t.status === "مكتملة" ||
+      t.status === "completed"
+  ).length || 0;
+
+const openTasks =
+  data.tasks?.filter(
+    (t) =>
+      t.status !== "مكتملة" &&
+      t.status !== "completed"
+  ).length || 0;
+    const completionRate =
+      totalTasks > 0
+        ? Math.round((completedTasks / totalTasks) * 100)
+        : 0;
+
+    // ===== الجلسات =====
+
+    const sessionsCount = data.sessions?.length || 0;
+
+    const todaySessions =
+      data.sessions?.filter((session) => {
+        const sessionDate = parseDate(session.date);
+
+        if (!sessionDate) return false;
+
+        return (
+          sessionDate.toISOString().split("T")[0] ===
+          todayStr
+        );
+      }).length || 0;
+
+    const upcomingSessions =
+      data.sessions?.filter((session) => {
+        const sessionDate = parseDate(session.date);
+
+        return sessionDate && sessionDate > today;
+      }).length || 0;
+
+    const overdueSessions =
+      data.sessions?.filter((session) => {
+        const sessionDate = parseDate(session.date);
+
+        return (
+          sessionDate &&
+          sessionDate < today &&
+          session.status !== "تمت"
+        );
+      }).length || 0;
 
     return {
       clientsCount: data.clients?.length || 0,
       usersCount: data.users?.length || 0,
       filesCount: data.files?.length || 0,
 
-      casesCount: data.cases?.length || 0,
-      openCases: data.cases?.filter((c) => c.status !== "مغلقة").length || 0,
-      closedCases: data.cases?.filter((c) => c.status === "مغلقة").length || 0,
+      casesCount,
+      openCases,
+      closedCases,
 
-      tasksCount: data.tasks?.filter((t) => (t.status || "") !== "مكتملة").length || 0,
-      completedTasks: data.tasks?.filter((t) => t.status === "مكتملة").length || 0,
-      completionRate: (data.tasks?.length || 0) > 0 
-        ? Math.round((data.tasks.filter((t) => t.status === "مكتملة").length / data.tasks.length) * 100) 
-        : 0,
+      openTasks,
+      completedTasks,
+      completionRate,
 
-      sessionsCount: data.sessions?.length || 0,
-      todaySessions: data.sessions?.filter((s) => s.date === todayStr).length || 0,
-      upcomingSessions: data.sessions?.filter((s) => {
-        const d = parseDate(s.date);
-        return d && d > today;
-      }).length || 0,
-      overdueSessions: data.sessions?.filter((s) => {
-        const d = parseDate(s.date);
-        return d && d < today && s.status !== "تمت";
-      }).length || 0,
+      sessionsCount,
+      todaySessions,
+      upcomingSessions,
+      overdueSessions,
 
-      totalIncome: totalIncome,
-      incomeThisMonth: data.money
-        ?.filter((m) => {
-          if (m.type !== "income" || !m.date) return false;
-          const d = new Date(m.date);
-          return d.getMonth() === currentMonth && d.getFullYear() === currentYear;
-        })
-        .reduce((acc, m) => acc + Number(m.amount || 0), 0) || 0,
-        
-      averageIncomePerCase: (data.cases?.length || 0) > 0
-        ? Math.round(totalIncome / data.cases.length)
-        : 0,
+      totalIncome,
+      incomeThisMonth,
+
+      averageIncomePerCase:
+        casesCount > 0
+          ? Math.round(totalIncome / casesCount)
+          : 0,
     };
   }, [data, today]);
 };

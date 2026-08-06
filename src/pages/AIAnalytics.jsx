@@ -6,8 +6,9 @@ import {
 import {
   collection,
   getDocs,
+  addDoc,
+  serverTimestamp,
 } from "firebase/firestore";
-
 import {
   db,
 } from "../firebase";
@@ -28,34 +29,43 @@ import i18n from "../i18n";
 
 export default function AIAnalytics() {
 const { t } = useTranslation();
+const [loading, setLoading] = useState(true);
   const [history, setHistory] =
+  
     useState([]);
+const getHistory = async () => {
+  setLoading(true);
 
+  const data = await getDocs(
+    collection(db, "ai_history")
+  );
+
+  setHistory(
+    data.docs.map((doc) => ({
+      ...doc.data(),
+      id: doc.id,
+    }))
+  );
+
+  await addDoc(
+    collection(db, "activity_logs"),
+    {
+      action: "VIEW_AI_ANALYTICS",
+      entityType: "AI",
+      targetName: "AI Analytics",
+      createdAt: serverTimestamp(),
+    }
+  );
+
+  setLoading(false);
+};
   useEffect(() => {
 
     getHistory();
 
   }, []);
 
-  const getHistory =
-    async () => {
-
-      const data =
-        await getDocs(
-          collection(
-            db,
-            "ai_history"
-          )
-        );
-
-      setHistory(
-        data.docs.map((doc) => ({
-          ...doc.data(),
-          id: doc.id,
-        }))
-      );
-    };
-
+  
   // تحليل المستخدمين
 
   const usersMap = {};
@@ -99,6 +109,13 @@ const { t } = useTranslation();
     "#cccccc",
   ];
 
+if (loading) {
+  return (
+    <div className="p-10 text-center text-xl">
+      جاري تحميل التحليلات...
+    </div>
+  );
+}
   return (
 
     <div

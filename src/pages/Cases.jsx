@@ -17,8 +17,13 @@ import { useTranslation } from "react-i18next";
 import { exportCasesExcel } from "../utils/exportCasesExcel";
 import { logActivity } from "../utils/logActivity";
 import jsPDF from "jspdf";
+import { useNavigate } from "react-router-dom";
+import {
+  createGlobalNotification,
+} from "../context/NotificationContext";
 
 export default function Cases() {
+  const navigate = useNavigate();
   const { t } = useTranslation();
   const [cases, setCases] = useState([]);
   const [clientsList, setClientsList] = useState([]);
@@ -41,6 +46,7 @@ export default function Cases() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [previewFile, setPreviewFile] = useState(null);
+  
 
   const [assignedTo, setAssignedTo] = useState("");
   const [stats, setStats] = useState({
@@ -202,8 +208,30 @@ export default function Cases() {
     setActionLoading(true);
     try {
       setUploading(true);
-      const uploadedFiles = files.length > 0 ? await uploadFiles() : [];
-      const selectedClient = clientsMap[clientId];
+
+const uploadedFiles =
+  files.length > 0
+    ? await uploadFiles()
+    : [];
+
+// تسجيل رفع الملفات
+if (uploadedFiles.length > 0) {
+  await logActivity({
+    action: "UPLOAD_CASE_FILES",
+    user: auth.currentUser,
+    entityType: "CASE",
+    targetName: caseNumber,
+    details: {
+      filesCount: uploadedFiles.length,
+      fileNames: uploadedFiles.map(
+        (f) => f.name
+      ),
+    },
+  });
+}
+
+const selectedClient =
+  clientsMap[clientId];
 
       const docRef = await addDoc(collection(db, "cases"), {
         clientId,
@@ -246,6 +274,18 @@ export default function Cases() {
         },
       });
 
+      await createGlobalNotification({
+  title: "قضية جديدة",
+  message: `تم إنشاء القضية رقم ${caseNumber}`,
+  type: "CASE",
+  route: "/cases",
+  targetId: docRef.id,
+  priority: "normal",
+  createdBy:
+    auth.currentUser?.displayName ||
+    auth.currentUser?.email,
+  createdById: auth.currentUser?.uid,
+});
       alert("✅ تم إضافة القضية وجلسة تمهيدية مرتبطة بها بنجاح");
       clearForm();
     } catch (error) {
@@ -321,7 +361,18 @@ export default function Cases() {
           sessionDate,
         },
       });
-
+await createGlobalNotification({
+  title: "قضية جديدة",
+  message: `تم إنشاء القضية رقم ${caseNumber}`,
+  type: "CASE",
+  route: "/cases",
+ targetId: editingId,
+  priority: "normal",
+  createdBy:
+    auth.currentUser?.displayName ||
+    auth.currentUser?.email,
+  createdById: auth.currentUser?.uid,
+});
       alert("✅ تم تحديث بيانات القضية بنجاح");
       clearForm();
     } catch (error) {
@@ -372,6 +423,19 @@ export default function Cases() {
           court: caseData?.court,
         },
       });
+
+      await createGlobalNotification({
+  title: "حذف قضية",
+  message: `تم حذف القضية رقم ${caseData?.caseNumber}`,
+  type: "CASE",
+  route: "/cases",
+  targetId: id,
+  priority: "high",
+  createdBy:
+    auth.currentUser?.displayName ||
+    auth.currentUser?.email,
+  createdById: auth.currentUser?.uid,
+});
         await deleteDoc(doc(db, "cases", id));
       alert("✅ تم حذف القضية والجلسات المرتبطة بها بنجاح");
     } catch (error) {
@@ -380,19 +444,38 @@ export default function Cases() {
     }
   };
 
-  const startEdit = (item) => {
-    setEditingId(item.id);
-    setClientId(item.clientId || "");
-    setCaseNumber(item.caseNumber || "");
-    setCaseType(item.caseType || "");
-    setCourt(item.court || "");
-    setStatus(item.status || "");
-    setSessionDate(item.sessionDate || "");
-    setNotes(item.notes || "");
-    setFiles([]);
-  };
+ const startEdit = async (item) => {
+  await logActivity({
+    action: "EDIT_CASE_FORM_OPEN",
+    user: auth.currentUser,
+    entityType: "CASE",
+    targetId: item.id,
+    targetName: item.caseNumber,
+  });
 
-  const clearForm = () => {
+  setEditingId(item.id);
+  setClientId(item.clientId || "");
+  setCaseNumber(item.caseNumber || "");
+  setCaseType(item.caseType || "");
+  setCourt(item.court || "");
+  setStatus(item.status || "");
+  setSessionDate(item.sessionDate || "");
+  setNotes(item.notes || "");
+  setFiles([]);
+};
+ const clearForm = async () => {
+  if (editingId) {
+    await logActivity({
+      action: "CANCEL_CASE_EDIT",
+      user: auth.currentUser,
+      entityType: "CASE",
+      targetId: editingId,
+      targetName: caseNumber,
+    });
+  }
+
+
+
     setClientId("");
     setCaseNumber("");
     setCaseType("");
@@ -405,23 +488,30 @@ export default function Cases() {
     setUploadProgress(0);
   };
 
-  const openCaseDetails = async (caseItem) => {
+ const openCaseDetails =  async (caseItem) => {
     await logActivity({
-      action: "VIEW_CASE",
-      user: auth.currentUser,
-      entityType: "CASE",
-      targetId: caseItem.id,
-      targetName: caseItem.caseNumber,
-      details: {
-        clientName: getClientFullName(caseItem),
-      },
-    });
+  action: "VIEW_CASE",
+  user: auth.currentUser,
+  entityType: "CASE",
+  targetId: caseItem.id,
+  targetName: caseItem.caseNumber,
+  details: {
+    clientName: getClientFullName(caseItem),
+    caseType: caseItem.caseType,
+    status: caseItem.status,
+  },
+});
 
     const renderFiles = (filesList) => {
+     
       if (!filesList || !filesList.length) return "لا توجد ملفات مرفوعة";
       return `<div class="files-list">${filesList
         .map(
-          (f) => `<a href="${f.url}" target="_blank" class="file-link">📄 ${f.name}</a>`
+          (f) => `<a
+ href="${f.url}"
+ target="_blank"
+ class="file-link"
+>📄 ${f.name}</a>`
         )
         .join(" ")}</div>`;
     };
@@ -590,9 +680,33 @@ export default function Cases() {
           <div key={item.id} className="bg-white dark:bg-gray-900 p-6 rounded-3xl shadow-sm border border-gray-100 dark:border-gray-800 flex flex-col justify-between hover:shadow-md transition">
             <div>
               <div className="flex justify-between items-start mb-4">
-                <h2 className="text-xl font-bold cursor-pointer text-gray-900 dark:text-white hover:text-blue-600 dark:hover:text-blue-400 transition" onClick={() => openCaseDetails(item)}>
-                  👤 {getClientFullName(item)}
-                </h2>
+                <h2
+  className="
+    text-xl
+    font-bold
+    cursor-pointer
+    text-gray-900
+    dark:text-white
+    hover:text-blue-600
+  "
+  onClick={async () => {
+  await logActivity({
+    action: "VIEW_CLIENT_PROFILE",
+    user: auth.currentUser,
+    entityType: "CLIENT",
+    targetId: item.clientId,
+    targetName: getClientFullName(item),
+    details: {
+      source: "CasesPage",
+      caseNumber: item.caseNumber,
+    },
+  });
+
+  navigate(`/client/${item.clientId}`);
+}}
+>
+  👤 {getClientFullName(item)}
+</h2>
                 <span className="bg-blue-50 dark:bg-gray-800 text-blue-700 dark:text-blue-300 px-3 py-1 rounded-full text-xs font-bold font-mono">{item.caseNumber}</span>
               </div>
               <div className="grid grid-cols-2 gap-3 text-sm text-gray-600 dark:text-gray-300">

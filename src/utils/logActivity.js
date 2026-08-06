@@ -3,17 +3,28 @@ import { addDoc, collection, serverTimestamp } from "firebase/firestore";
 import { db } from "../firebase";
 import { APP_VERSION } from "../config/appConfig";
 
-const getSeverity = (action) => {
+const getSeverity = (action = "") => {
   if (
-    action?.includes("DELETE") ||
-    action?.includes("RESTORE")
+    action.includes("DELETE") ||
+    action.includes("RESTORE")
   ) {
     return "high";
   }
 
+ if (
+  action.includes("UPDATE") ||
+  action.includes("CREATE") ||
+  action.includes("EXPORT") ||
+  action.includes("ADD") ||
+  action.includes("CHANGE") ||
+  action.includes("MARK")
+) {
+  return "medium";
+}
+
   if (
-    action?.includes("UPDATE") ||
-    action?.includes("CREATE")
+    action.includes("LOGIN") ||
+    action.includes("LOGOUT")
   ) {
     return "medium";
   }
@@ -46,7 +57,10 @@ export const logActivity = async ({
         ([_, value]) => value !== undefined && value !== null
       )
     );
-
+     if (cleanDetails &&
+Object.keys(cleanDetails).length > 50) {
+  console.warn("Large details object detected");
+} 
     const docRef = await addDoc(
       collection(db, "activity_logs"),
       {
@@ -65,6 +79,7 @@ export const logActivity = async ({
           user?.displayName ??
           user?.email ??
           "Unknown User",
+          userRole: user?.role ?? "",
         sessionId:
           typeof sessionStorage !== "undefined"
             ? sessionStorage.getItem("sessionId") || ""

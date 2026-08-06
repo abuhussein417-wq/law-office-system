@@ -16,6 +16,9 @@ import logo from "../assets/logo.png";
 
 export default function Login() {
 
+  const [loading, setLoading] =
+  useState(false);
+
   const navigate =
     useNavigate();
 
@@ -29,9 +32,18 @@ export default function Login() {
     useState("");
 
   const login =
-    async () => {
+  async () => {
 
-      try {
+    if (!email || !password) {
+      setError(
+        "يرجى إدخال البريد الإلكتروني وكلمة المرور"
+      );
+      return;
+    }
+      setError("");
+     setLoading(true);
+
+    try {
 
         const user =
           await signInWithEmailAndPassword(
@@ -51,12 +63,17 @@ export default function Login() {
 
       } catch (err) {
 
-        console.log(err);
+  console.log(err);
 
-        setError(
-          "بيانات الدخول غير صحيحة"
-        );
-      }
+  setError(
+    "بيانات الدخول غير صحيحة"
+  );
+
+} finally {
+
+  setLoading(false);
+
+}
     };
 
   return (
@@ -118,24 +135,16 @@ export default function Login() {
         )}
 
         <button
-          onClick={login}
-          className="bg-black text-white w-full py-5 rounded-2xl font-bold"
-        >
+  onClick={login}
+  disabled={loading}
+  className="bg-black text-white w-full py-5 rounded-2xl font-bold disabled:opacity-50"
+>
+  {loading
+    ? "جاري تسجيل الدخول..."
+    : "تسجيل الدخول"}
+</button>
 
-          تسجيل الدخول
-
-        </button>
-
-        <button
-          onClick={() =>
-            navigate("/register")
-          }
-          className="mt-4 w-full border py-4 rounded-2xl hover:bg-gray-100"
-        >
-
-          ➕ إنشاء مستخدم جديد
-
-        </button>
+        
 
       </div>
 

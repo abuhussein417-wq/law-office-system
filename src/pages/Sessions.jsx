@@ -9,9 +9,12 @@ import { useTranslation } from "react-i18next";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { logActivity } from "../utils/logActivity";
+import {
+  createGlobalNotification,
+} from "../context/NotificationContext";
 
 export default function Sessions() {
-  const { role, currentUser } = useAuth();
+  const { role, user } = useAuth();
   const { t } = useTranslation();
 
   const [selectedDate, setSelectedDate] = useState(new Date());
@@ -27,6 +30,7 @@ export default function Sessions() {
   const normalizedSearch = search.trim().toLowerCase();
   const [selectedCaseFilter, setSelectedCaseFilter] = useState("");
   const [selectedSession, setSelectedSession] = useState(null);
+  const [formOpened, setFormOpened] = useState(false);
 
   const todayStr = useMemo(() => new Date().toISOString().split("T")[0], []);
 
@@ -40,10 +44,7 @@ export default function Sessions() {
     return { total: sessions.length, today, upcoming, late };
   }, [sessions, todayStr]);
 
-  useEffect(() => {
-    if (!selectedSession) return;
-    logActivity({ action: "VIEW_SESSION", user: currentUser, entityType: "SESSION", targetId: selectedSession.id, targetName: selectedSession.caseNumber || "" });
-  }, [selectedSession, currentUser]);
+
 
   useEffect(() => {
     const unsubscribeSessions = onSnapshot(query(collection(db, "sessions"), orderBy("date", "asc")), (snapshot) => {
@@ -60,10 +61,50 @@ export default function Sessions() {
     setActionLoading(true);
     const selectedCase = cases.find((item) => item.id === caseId);
     if (!selectedCase) { setActionLoading(false); return; }
+
     try {
-      const newSessionDoc = await addDoc(collection(db, "sessions"), { userId: currentUser?.uid, caseId, clientId: selectedCase.clientId || "", clientName: selectedCase.clientName || selectedCase.client || "", caseNumber: selectedCase.caseNumber || "", court: selectedCase.court || "", date, time, status, notes, createdAt: serverTimestamp() });
-      await logActivity({ action: "CREATE_SESSION", user: currentUser, entityType: "SESSION", targetId: newSessionDoc.id, targetName: selectedCase.caseNumber });
-      setCaseId(""); setDate(""); setTime(""); setNotes(""); setStatus("قادمة");
+      const newSessionDoc = await addDoc(collection(db, "sessions"), { userId: user?.uid, caseId, clientId: selectedCase.clientId || "", clientName: selectedCase.clientName || selectedCase.client || "", caseNumber: selectedCase.caseNumber || "", court: selectedCase.court || "", date, time, status, notes, createdAt: serverTimestamp() });
+      await logActivity({
+  action: "CREATE_SESSION",
+  user: user,
+  entityType: "SESSION",
+  targetId: newSessionDoc.id,
+  targetName: selectedCase.caseNumber,
+  details: {
+    clientName:
+      selectedCase.clientName ||
+      selectedCase.client ||
+      "",
+    caseNumber:
+      selectedCase.caseNumber || "",
+    court:
+      selectedCase.court || "",
+    sessionDate: date,
+    sessionTime: time,
+    status,
+  },
+});
+
+await createGlobalNotification({
+  title: "جلسة جديدة",
+  message: `تمت إضافة جلسة للقضية رقم ${selectedCase.caseNumber}`,
+  type: "SESSION",
+  targetId: newSessionDoc.id,
+  priority: "normal",
+  createdBy:
+    user?.displayName ||
+    user?.email ||
+    "",
+  createdById:
+    user?.uid || "",
+});
+
+
+setCaseId("");
+setDate("");
+setTime("");
+setNotes("");
+setStatus("قادمة");
       alert(t("sessionAddedSuccessfully") || "تمت إضافة الجلسة بنجاح");
     } catch (error) { console.error(error); } finally { setActionLoading(false); }
   };
@@ -74,7 +115,33 @@ export default function Sessions() {
     try {
       const currentSession = sessions.find((s) => s.id === id);
       await updateDoc(doc(db, "sessions", id), { status: newStatus });
-      await logActivity({ action: "UPDATE_SESSION", user: currentUser, entityType: "SESSION", targetId: id, targetName: currentSession?.caseNumber, details: { oldStatus: currentSession?.status, newStatus } });
+      await logActivity({
+  action: "CHANGE_SESSION_STATUS",
+  user: user,
+  entityType: "SESSION",
+  targetId: id,
+  targetName: currentSession?.caseNumber,
+  details: {
+    clientName: currentSession?.clientName,
+    sessionDate: currentSession?.date,
+    sessionTime: currentSession?.time,
+    oldStatus: currentSession?.status,
+    newStatus,
+  },
+});
+await createGlobalNotification({
+  title: "تغيير حالة جلسة",
+  message: `تم تغيير حالة جلسة القضية ${currentSession?.caseNumber} إلى ${newStatus}`,
+  type: "SESSION",
+  targetId: id,
+  priority: "normal",
+  createdBy:
+    user?.displayName ||
+    user?.email ||
+    "",
+  createdById:
+    user?.uid || "",
+});
     } catch (error) { console.error(error); } finally { setActionLoading(false); }
   };
 
@@ -82,7 +149,33 @@ export default function Sessions() {
     if (actionLoading) return;
     setActionLoading(true);
     try {
-      await logActivity({ action: "DELETE_SESSION", user: currentUser, entityType: "SESSION", targetId: session.id, targetName: session.caseNumber });
+      await logActivity({
+  action: "DELETE_SESSION",
+  user: user,
+  entityType: "SESSION",
+  targetId: session.id,
+  targetName: session.caseNumber,
+  details: {
+    clientName: session.clientName,
+    sessionDate: session.date,
+    sessionTime: session.time,
+    status: session.status,
+  },
+});
+
+await createGlobalNotification({
+  title: "حذف جلسة",
+  message: `تم حذف جلسة القضية ${session.caseNumber}`,
+  type: "SESSION",
+  targetId: session.id,
+  priority: "high",
+  createdBy:
+    user?.displayName ||
+    user?.email ||
+    "",
+  createdById:
+    user?.uid || "",
+});
       await deleteDoc(doc(db, "sessions", session.id));
     } catch (error) { console.error(error); } finally { setActionLoading(false); }
   };
@@ -111,8 +204,13 @@ export default function Sessions() {
         </div>
         <div className="flex flex-wrap gap-4 mb-5 items-center justify-between">
           <div className="flex gap-4">
-            <button onClick={async () => { await logActivity({ action: "EXPORT_SESSIONS_EXCEL", user: currentUser, entityType: "SESSION", targetName: "Sessions Excel" }); exportSessionsExcel(sessions); }} className="bg-green-600 hover:bg-green-700 transition text-white px-6 py-3 rounded-2xl">📊 Excel</button>
-            <button onClick={async () => { await logActivity({ action: "EXPORT_SESSIONS_PDF", user: currentUser, entityType: "SESSION", targetName: "Sessions PDF" }); const d = new jsPDF(); autoTable(d, { head: [["العميل", "رقم القضية", "التاريخ", "الحالة"]], body: filteredSessions.map(s => [s.clientName, s.caseNumber, s.date, s.status]) }); d.save("sessions.pdf"); }} className="bg-red-600 hover:bg-red-700 transition text-white px-6 py-3 rounded-2xl">📄 PDF</button>
+            <button onClick={async () => { await logActivity({
+  action: "EXPORT_SESSIONS_EXCEL",
+  user,
+  entityType: "SESSION",
+  targetName: "Sessions Excel",
+});exportSessionsExcel(sessions); }} className="bg-green-600 hover:bg-green-700 transition text-white px-6 py-3 rounded-2xl">📊 Excel</button>
+            <button onClick={async () => { await logActivity({ action: "EXPORT_SESSIONS_PDF", user: user, entityType: "SESSION", targetName: "Sessions PDF" }); const d = new jsPDF(); autoTable(d, { head: [["العميل", "رقم القضية", "التاريخ", "الحالة"]], body: filteredSessions.map(s => [s.clientName, s.caseNumber, s.date, s.status]) }); d.save("sessions.pdf"); }} className="bg-red-600 hover:bg-red-700 transition text-white px-6 py-3 rounded-2xl">📄 PDF</button>
           </div>
           <select value={selectedCaseFilter} onChange={(e) => setSelectedCaseFilter(e.target.value)} className="border p-3 rounded-2xl text-black bg-white md:w-64 w-full shadow-sm"><option value="">🔍 عرض جلسات كل القضايا</option>{cases.map((c) => <option key={c.id} value={c.id}>⚖️ قضية رقم: {c.caseNumber}</option>)}</select>
         </div>
@@ -124,7 +222,21 @@ export default function Sessions() {
           }} />
         </div>
         <div className="bg-white dark:bg-gray-900 p-8 rounded-3xl shadow mb-10 grid grid-cols-1 md:grid-cols-2 gap-5">
-          <select value={caseId} onChange={(e) => setCaseId(e.target.value)} className="border p-4 rounded-2xl text-black bg-white dark:bg-gray-800 dark:text-white"><option value="">{t("selectCase")}</option>{cases.map((item) => <option key={item.id} value={item.id}>⚖️ {item.caseNumber} - {item.clientName || item.client}</option>)}</select>
+          <select
+  value={caseId}
+  onFocus={async () => {
+    if (formOpened) return;
+
+    setFormOpened(true);
+
+    await logActivity({
+      action: "OPEN_SESSION_FORM",
+      user,
+      entityType: "SESSION",
+    });
+  }}
+  onChange={(e) => setCaseId(e.target.value)}
+  className="border p-4 rounded-2xl text-black bg-white dark:bg-gray-800 dark:text-white"><option value="">{t("selectCase")}</option>{cases.map((item) => <option key={item.id} value={item.id}>⚖️ {item.caseNumber} - {item.clientName || item.client}</option>)}</select>
           <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="border p-4 rounded-2xl text-black bg-white dark:bg-gray-800 dark:text-white" />
           <input type="time" value={time} onChange={(e) => setTime(e.target.value)} className="border p-4 rounded-2xl text-black bg-white dark:bg-gray-800 dark:text-white" />
           <select value={status} onChange={(e) => setStatus(e.target.value)} className="border p-4 rounded-2xl text-black bg-white dark:bg-gray-800 dark:text-white"><option value="قادمة">{t("upcoming")}</option><option value="تمت">{t("completed")}</option><option value="مؤجلة">{t("postponed")}</option></select>
@@ -133,8 +245,55 @@ export default function Sessions() {
         </div>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">{filteredSessions.map((item) => (
-        <div key={item.id} onClick={() => setSelectedSession(item)} className={`p-6 rounded-3xl shadow cursor-pointer border-r-8 ${item.status === "قادمة" ? "border-green-500" : item.status === "مؤجلة" ? "border-yellow-500" : "border-red-500"}`}>
-          <h2 className="text-2xl font-bold">{item.clientName}</h2><p>⚖️ {t("caseNumber")}: {item.caseNumber}</p><p>📅 {item.date}</p>
+        <div key={item.id} onClick={async () => {
+  setSelectedSession(item);
+
+  await logActivity({
+    action: "VIEW_SESSION",
+    user,
+    entityType: "SESSION",
+    targetId: item.id,
+    targetName: item.caseNumber || "",
+    details: {
+      clientName: item.clientName || "",
+      sessionDate: item.date || "",
+      sessionTime: item.time || "",
+      status: item.status || "",
+      court: item.court || "",
+    },
+  });
+}}
+  className={`p-6 rounded-3xl shadow cursor-pointer border-r-8 ${
+    item.status === "قادمة"
+      ? "border-green-500"
+      : item.status === "مؤجلة"
+      ? "border-yellow-500"
+      : "border-red-500"
+  }`}
+>
+          <h2 className="text-2xl font-bold">
+  {item.clientName}
+</h2>
+
+<p>
+  ⚖️ {t("caseNumber")}: {item.caseNumber}
+</p>
+
+<p>📅 {item.date}</p>
+
+<select
+  value={item.status}
+  onClick={(e) => e.stopPropagation()}
+  onChange={(e) =>
+    updateSessionStatus(item.id, e.target.value)
+  }
+  className="border p-2 rounded-lg mt-3"
+>
+  <option value="قادمة">قادمة</option>
+  <option value="تمت">تمت</option>
+  <option value="مؤجلة">مؤجلة</option>
+</select>
+          
           {role === "admin" && <button onClick={(e) => { e.stopPropagation(); if (window.confirm("هل تريد الحذف؟")) deleteSession(item); }} className="bg-red-500 text-white px-5 py-2 rounded-xl mt-5">{t("delete")}</button>}
         </div>
       ))}</div>

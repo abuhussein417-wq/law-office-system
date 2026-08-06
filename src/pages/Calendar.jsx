@@ -180,10 +180,11 @@ export default function CalendarPage() {
     },
   });
 
-  const handleEventDrop = async ({
-    event,
-    start,
-  }) => {
+ const handleEventDrop = async ({
+  event,
+  start,
+}) => {
+  try {
     const newDate =
       moment(start).format(
         "YYYY-MM-DD"
@@ -225,7 +226,16 @@ export default function CalendarPage() {
         newDate,
       },
     });
-  };  const handleCreateEvent = async (e) => {
+  } catch (error) {
+    console.error(
+      "Move Event Error:",
+      error
+    );
+  }
+
+    
+  };  
+  const handleCreateEvent = async (e) => {
     e.preventDefault();
 
     try {

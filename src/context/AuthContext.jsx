@@ -56,8 +56,9 @@ export function AuthProvider({ children }) {
           
           if (snap.exists()) {
             const data = snap.data();
-            const rolePermissions = getDefaultPermissions(data.role, data);
-            
+           const rolePermissions =
+  getDefaultPermissions(data.role) ||
+  createEmptyPermissions();
             // الدمج الاحترافي للصلاحيات المخصصة
             const mergedPermissions = {
               ...rolePermissions,

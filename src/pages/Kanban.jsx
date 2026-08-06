@@ -21,6 +21,11 @@ import {
  
 import i18n from "../i18n"; 
 
+import { auth } from "../firebase";
+import { createNotification } from "../context/NotificationContext";
+import { logActivity } from "../utils/logActivity";
+
+
 export default function Kanban() {
 
   const { t } = useTranslation();
@@ -67,6 +72,28 @@ export default function Kanban() {
           status: newStatus,
         }
       );
+
+
+      await logActivity({
+  action: "MOVE_TASK_KANBAN",
+  user: auth.currentUser,
+  entityType: "TASK",
+  targetId: taskId,
+ targetName: task?.title || taskId,
+  details: {
+    newStatus,
+  },
+});
+const task = tasks.find(
+  (t) => t.id === taskId
+);
+
+await createNotification({
+  userId: auth.currentUser?.uid,
+  message: "📋 تم تحديث حالة مهمة من لوحة Kanban",
+  type: "TASK",
+});
+
 
       getTasks();
     } catch (error) {

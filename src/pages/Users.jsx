@@ -19,21 +19,47 @@ const permissionOptions = [
   { key: "canCreateUsers", label: "إنشاء مستخدمين" },
   { key: "canEditUsers", label: "تعديل المستخدمين" },
   { key: "canDeleteUsers", label: "حذف المستخدمين" },
+
   { key: "canViewClients", label: "عرض العملاء" },
-  { key: "canCreateClients", label: "إنشاء عملاء" },
+  { key: "canCreateClients", label: "إنشاء العملاء" },
   { key: "canEditClients", label: "تعديل العملاء" },
   { key: "canDeleteClients", label: "حذف العملاء" },
+
   { key: "canViewCases", label: "عرض القضايا" },
-  { key: "canCreateCases", label: "إنشاء قضايا" },
+  { key: "canCreateCases", label: "إنشاء القضايا" },
   { key: "canEditCases", label: "تعديل القضايا" },
   { key: "canDeleteCases", label: "حذف القضايا" },
+
   { key: "canViewSessions", label: "عرض الجلسات" },
   { key: "canViewTasks", label: "عرض المهام" },
-  { key: "canViewMoney", label: "عرض الحسابات" },
-  { key: "canViewBackup", label: "عرض النسخ الاحتياطي" },
-  { key: "canViewActivityLogs", label: "عرض سجل الأنشطة" },
-];
 
+  { key: "canViewMoney", label: "عرض النظام المالي" },
+  { key: "canViewReports", label: "عرض التقارير" },
+
+  { key: "canViewCalendar", label: "عرض التقويم" },
+  { key: "canViewCaseFiles", label: "عرض الملفات" },
+  { key: "canUploadFiles", label: "رفع الملفات" },
+  { key: "canDeleteFiles", label: "حذف الملفات" },
+
+  { key: "canViewSearch", label: "البحث" },
+  { key: "canViewAnalytics", label: "التحليلات" },
+
+  { key: "canViewAI", label: "المساعد الذكي" },
+  { key: "canViewAIHistory", label: "سجل الذكاء الاصطناعي" },
+  { key: "canViewAIAnalytics", label: "تحليلات الذكاء الاصطناعي" },
+
+  { key: "canViewBackup", label: "النسخ الاحتياطي" },
+  { key: "canViewActivityLogs", label: "سجل الأنشطة" },
+  { key: "canViewAuditLogs", label: "سجل التدقيق" },
+
+  { key: "canExportClients", label: "تصدير العملاء" },
+  { key: "canExportCases", label: "تصدير القضايا" },
+  { key: "canExportSessions", label: "تصدير الجلسات" },
+  { key: "canExportTasks", label: "تصدير المهام" },
+  { key: "canExportMoney", label: "تصدير الحسابات" },
+  { key: "canExportReports", label: "تصدير التقارير" },
+
+];
 export default function Users() {
   const { t } = useTranslation();
   const { user, hasPermission, isSuperAdmin } = useAuth();
@@ -80,6 +106,7 @@ export default function Users() {
 
     try {
       await updateDoc(doc(db, "users", userId), { role: newRole, permissions: newPermissions });
+       toast.success("تم تحديث الدور");
     } catch (error) {
       setUsers(oldUsers);
       toast.error("فشل تحديث الدور");
@@ -100,6 +127,7 @@ export default function Users() {
 
     try {
       await updateDoc(doc(db, "users", userId), { [`permissions.${key}`]: value });
+      toast.success("تم تحديث الصلاحية");
     } catch (error) {
       setUsers(oldUsers);
       toast.error("فشل تحديث الصلاحية");

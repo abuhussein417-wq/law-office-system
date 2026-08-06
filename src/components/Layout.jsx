@@ -20,13 +20,35 @@ export default function Layout() {
     { path: "/sessions", icon: "📅", label: "الجلسات", permission: "canViewSessions" },
     { path: "/tasks", icon: "✅", label: "المهام", permission: "canViewTasks" },
     { path: "/kanban", icon: "📋", label: "لوحة المهام", permission: "canViewTasks" },
-    { path: "/analytics", icon: "📈", label: "التحليلات", permission: "canViewMoney" },
+    { path: "/analytics", icon: "📈", label: "التحليلات", permission: "canViewAnalytics" },
     { path: "/money", icon: "💰", label: "النظام المالي", permission: "canViewMoney" },
-    { path: "/search", icon: "🔍", label: "البحث" },
-    { path: "/calendar", icon: "🗓️", label: "التقويم" },
-    { path: "/casefiles", icon: "📁", label: "ملفات القضايا", permission: "canViewCases" },
-    { path: "/ai", icon: "🤖", label: "المساعد الذكي" },
-    { path: "/ai-history", icon: "🧠", label: "سجل الذكاء الاصطناعي" },
+    { path: "/search", icon: "🔍", label: "البحث", permission: "canViewSearch", },
+    {
+  path: "/calendar",
+  icon: "🗓️",
+  label: "التقويم",
+  permission: "canViewCalendar",
+},
+    { path: "/casefiles", icon: "📁", label: "ملفات القضايا", permission: "canViewCaseFiles" },
+   {
+  path: "/ai",
+  icon: "🤖",
+  label: "المساعد الذكي",
+  permission: "canViewAI",
+},
+    {
+  path: "/ai-analytics",
+  icon: "📊",
+  label: "تحليلات الذكاء الاصطناعي",
+  permission: "canViewAIAnalytics",
+},
+
+    {
+  path: "/ai-history",
+  icon: "🧠",
+  label: "سجل الذكاء الاصطناعي",
+  permission: "canViewAIHistory",
+},
     { path: "/users", icon: "👥", label: "المستخدمون", permission: "canViewUsers" },
     { path: "/activity-logs", icon: "📜", label: "سجل العمليات", permission: "canViewActivityLogs" },
     { path: "/backup", icon: "💾", label: "النسخ الاحتياطي", permission: "canViewBackup" },
@@ -34,14 +56,15 @@ export default function Layout() {
   path: "/Reportspage",
   icon: "📋",
   label: "التقارير",
-  permission: "canViewMoney"
+   permission: "canViewReports"
 
   
 },
    {
-  name: "سجل التدقيق",
   path: "/audit-logs",
   icon: "📜",
+  label: "سجل التدقيق",
+  permission: "canViewAuditLogs",
 }
   ];
 
@@ -95,8 +118,9 @@ export default function Layout() {
         <header className="bg-white dark:bg-gray-900 shadow px-6 py-4 flex justify-between items-center">
           <button onClick={() => setSidebarOpen(true)} className="md:hidden text-2xl dark:text-white">☰</button>
           <h2 className="font-bold text-lg dark:text-white hidden md:block">نظام إدارة مكتب المحاماة</h2>
-          <Notifications />
-        </header>
+<div className="flex items-center gap-3">
+  <Notifications />
+</div>        </header>
 
         <main className="flex-1 overflow-y-auto p-6">
           <Outlet />

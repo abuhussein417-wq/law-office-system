@@ -11,6 +11,7 @@ import {
 } from "../firebase";
 import { useTranslation } from "react-i18next";
 import i18n from "../i18n";
+import { serverTimestamp } from "firebase/firestore";
 
 export default function AI() {
 
@@ -167,8 +168,7 @@ ${taskType}
                   model:
                     model.id,
 
-                  createdAt:
-                    new Date(),
+                  createdAt: serverTimestamp(),
 
                   user:
                     auth.currentUser
@@ -176,6 +176,23 @@ ${taskType}
                     "Unknown",
                 }
               );
+              await addDoc(
+  collection(db, "activity_logs"),
+  {
+    action: "AI_REQUEST",
+    entityType: "AI",
+    targetName: taskType,
+    userName:
+      auth.currentUser?.email ||
+      "Unknown",
+    userId:
+      auth.currentUser?.uid ||
+      null,
+    createdAt: serverTimestamp(),
+  }
+); 
+
+
 
               success = true;
 
@@ -286,11 +303,6 @@ dir={
   </div>
 
 )}
-
-          
-
-          
-        
 
       </div>
 

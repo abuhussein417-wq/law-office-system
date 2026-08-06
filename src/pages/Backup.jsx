@@ -9,10 +9,15 @@ import {
 import { db } from "../firebase";
 import { useTranslation } from "react-i18next";
 import i18n from "../i18n";
+import { serverTimestamp } from "firebase/firestore";
+import { useAuth } from "../context/AuthContext";
+
+
+
 
 export default function Backup() {
   const { t } = useTranslation();
-
+const { user } = useAuth();
   const [loading, setLoading] = useState(false);
   const [backupInfo, setBackupInfo] = useState(null);
 
@@ -51,8 +56,16 @@ export default function Backup() {
 
       await addDoc(collection(db, "system_backups"), {
         backup,
-        createdAt: new Date(),
+       createdAt: serverTimestamp()
       });
+    await addDoc(collection(db, "activity_logs"), {
+  action: "CREATE_BACKUP",
+  entityType: "BACKUP",
+  targetName: "System Backup",
+  userName: user?.email || "Unknown User",
+  userId: user?.uid || null,
+  createdAt: serverTimestamp(),
+});
 
       const blob = new Blob([JSON.stringify(backup, null, 2)], {
         type: "application/json",
@@ -103,7 +116,14 @@ export default function Backup() {
           await setDoc(doc(db, collectionName, id), data);
         }
       }
-
+await addDoc(collection(db, "activity_logs"), {
+  action: "RESTORE_BACKUP",
+  entityType: "BACKUP",
+  targetName: file.name,
+  userName: user?.email || "Unknown User",
+  userId: user?.uid || null,
+  createdAt: serverTimestamp(),
+});
       alert(t("backupRestored"));
     } catch (error) {
       console.log(error);
@@ -139,6 +159,9 @@ export default function Backup() {
           >
             {loading ? t("creating") : `💾 ${t("downloadBackup")}`}
           </button>
+    
+
+          
         </div>
 
         <div className="bg-white dark:bg-gray-900 p-8 rounded-3xl shadow">

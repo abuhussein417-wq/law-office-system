@@ -40,27 +40,30 @@ export default function Notifications() {
     };
   }, []);
 
-  const getNotificationIcon = (type) => {
-    switch (type) {
-      case "CASE":
-        return "⚖️";
+ const getNotificationIcon = (type) => {
+  switch (type) {
+    case "CASE":
+      return "⚖️";
 
-      case "SESSION":
-        return "📅";
+    case "SESSION":
+      return "📅";
 
-      case "TASK":
-        return "✅";
+    case "TASK":
+      return "✅";
 
-      case "MONEY":
-        return "💰";
+    case "MONEY":
+      return "💰";
 
-      case "BACKUP":
-        return "💾";
+    case "BACKUP":
+      return "💾";
 
-      default:
-        return "🔔";
-    }
-  };
+    case "SYSTEM":
+      return "⚙️";
+
+    default:
+      return "🔔";
+  }
+};
 
   const getPriorityClass = (priority) => {
     switch (priority) {
@@ -101,7 +104,34 @@ export default function Notifications() {
         .toLowerCase()
         .includes(search.toLowerCase())
   );
+  
+  const sortedNotifications = [...filteredNotifications].sort(
+  (a, b) => {
+    const order = {
+      critical: 3,
+      high: 2,
+      normal: 1,
+    };
 
+    return (
+      (order[b.priority] || 0) -
+      (order[a.priority] || 0)
+    );
+  }
+);
+
+const formatDate = (value) => {
+  if (!value) return "";
+
+  const date =
+    typeof value?.toDate === "function"
+      ? value.toDate()
+      : new Date(value);
+
+  return isNaN(date.getTime())
+    ? ""
+    : date.toLocaleString("ar-EG");
+};
   return (
     <div className="relative" ref={dropdownRef}>
       {/* زر الجرس */}
@@ -161,6 +191,9 @@ export default function Notifications() {
                 <option value="TASK">المهام</option>
                 <option value="MONEY">المالية</option>
                 <option value="BACKUP">النسخ الاحتياطية</option>
+                  <option value="SYSTEM">
+                    النظام
+                 </option>  
               </select>
 
               <input
@@ -174,13 +207,14 @@ export default function Notifications() {
           </div>
 
           <div className="max-h-96 overflow-y-auto">
-            {filteredNotifications.length === 0 ? (
+            {sortedNotifications.length === 0 ? (
               <div className="p-6 text-center text-gray-500">
                 لا توجد إشعارات
               </div>
-            ) : (
-              filteredNotifications.map((item) => (
-                <div
+            ) : 
+            (
+               sortedNotifications.map((item) => (
+                  <div
                   key={item.id}
                   onClick={async () => {
                     if (!item.read) {
@@ -196,30 +230,42 @@ export default function Notifications() {
                     item.priority
                   )} ${
                     item.read
-                      ? "bg-white dark:bg-gray-900"
-                      : "bg-yellow-50 dark:bg-yellow-900/20"
+                    ? "bg-white dark:bg-gray-900"
+                     : "bg-indigo-50 dark:bg-indigo-900/20"
                   } cursor-pointer transition hover:bg-gray-100 dark:hover:bg-gray-800`}
                 >
-                  <p className="dark:text-white flex flex-col gap-2">
-                    <span className="flex items-center gap-2">
-                      <span>{getNotificationIcon(item.type)}</span>
-                      {item.message}
-                    </span>
+                  <div className="dark:text-white flex flex-col gap-2">
+                    <div className="flex flex-col gap-1">
+
+  <span className="flex items-center gap-2">
+    <span>{getNotificationIcon(item.type)}</span>
+
+    <span className="font-semibold">
+      {item.title || item.type}
+    </span>
+  </span>
+
+  <span className="text-sm text-gray-600 dark:text-gray-300">
+    {item.message}
+  </span>
+
+</div>
                     {item.priority && (
                       <span className="inline-flex items-center rounded-full bg-gray-100 px-2 py-1 text-xs text-gray-700 dark:bg-gray-800 dark:text-gray-200">
                         {getPriorityLabel(item.priority)}
                       </span>
                     )}
-                  </p>
+                  </div>
+                  {item.createdBy && (
+  <p className="text-xs text-gray-500">
+    بواسطة: {item.createdBy}
+  </p>
+)}
 
                   <div className="flex justify-between items-center mt-2">
                     <small className="text-gray-500">
-                      {item.createdAt?.toDate
-                        ? item.createdAt
-                            .toDate()
-                            .toLocaleString("ar-EG")
-                        : ""}
-                    </small>
+  {formatDate(item.createdAt)}
+</small>
 
                     <div className="flex gap-2">
                       {!item.read && (

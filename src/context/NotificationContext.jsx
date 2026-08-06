@@ -1,4 +1,10 @@
-import { createContext, useContext, useEffect, useState, useRef } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  useRef,
+} from "react";
 import {
   collection,
   query,
@@ -11,6 +17,7 @@ import {
   addDoc,
   serverTimestamp,
   writeBatch,
+  getDocs,
 } from "firebase/firestore";
 import { db } from "../firebase";
 import { useAuth } from "../context/AuthContext";
@@ -28,7 +35,17 @@ export const NOTIFICATION_TYPES = {
 
 const NotificationContext = createContext();
 
-export const useNotifications = () => useContext(NotificationContext);
+export const useNotifications = () => {
+  const context = useContext(NotificationContext);
+
+  if (!context) {
+    throw new Error(
+      "useNotifications must be used inside NotificationProvider"
+    );
+  }
+
+  return context;
+};
 
 export const NotificationProvider = ({ children }) => {
   const { user } = useAuth();
@@ -61,12 +78,17 @@ export const NotificationProvider = ({ children }) => {
         ).length;
 
         if (
-          prevUnreadCount.current > 0 &&
-          currentUnreadCount > prevUnreadCount.current
-        ) {
-          const audio = new Audio("/notification.mp3");
-          audio.play().catch(() => {});
-        }
+  currentUnreadCount >
+  prevUnreadCount.current
+) {
+  try {
+    const audio = new Audio("/notification.mp3");
+    audio.play().catch(() => {});
+  } catch {
+    console.log("Notification sound blocked");
+  }
+}
+
 
         prevUnreadCount.current = currentUnreadCount;
         setNotifications(fetchedNotifications);
@@ -191,7 +213,9 @@ export const NotificationProvider = ({ children }) => {
 };
 
 export const createNotification = async ({
+  
   userId,
+  title = "",
   message,
   type = "GENERAL",
   route = "",
@@ -204,8 +228,9 @@ export const createNotification = async ({
 
   try {
     await addDoc(collection(db, "notifications"), {
+      
       userId,
-
+title,
       message,
 
       type,
@@ -221,12 +246,100 @@ export const createNotification = async ({
       createdById,
 
       read: false,
+      isArchived: false,
 
       createdAt: serverTimestamp(),
     });
+   await logActivity({
+  action: "CREATE_NOTIFICATION",
+  entityType: "NOTIFICATION",
+  targetId,
+  targetName: message,
+  user: {
+  uid: createdById,
+  email: createdBy,
+  displayName: createdBy,
+}
+});
   } catch (error) {
     console.error("Error creating notification:", error);
   }
+  
 };
+export const createGlobalNotification = async ({
+  title = "",
+  message,
+  type = "GENERAL",
+  route = "",
+  targetId = "",
+  priority = "normal",
+  createdBy = "",
+  createdById = "",
+}) => {
+  try {
+   const usersSnapshot = await getDocs(
+  collection(db, "users")
+);
+
+console.log(
+  "Users Count:",
+  usersSnapshot.docs.length
+);
+
+const promises = usersSnapshot.docs.map(
+  async (userDoc) => {
+
+    console.log(
+      "Creating notification for:",
+      userDoc.id
+    );
+
+    await addDoc(
+      collection(db, "notifications"),
+      {
+        userId: userDoc.id,
+
+        title,
+        message,
+        type,
+        route,
+        targetId,
+        priority,
+
+        createdBy,
+        createdById,
+
+        read: false,
+        isArchived: false,
+
+        createdAt: serverTimestamp(),
+      }
+    );
+  }
+);
+
+await Promise.all(promises);
+   
+
+await logActivity({
+  action: "CREATE_NOTIFICATION",
+  entityType: "NOTIFICATION",
+  targetId,
+  targetName: message,
+  user: {
+    uid: createdById,
+    email: createdBy,
+    displayName: createdBy,
+  },
+});
+
+} catch (error) {
+  console.error(
+    "Global Notification Error:",
+    error
+  );
+}
+};
+
 
 export default NotificationProvider;

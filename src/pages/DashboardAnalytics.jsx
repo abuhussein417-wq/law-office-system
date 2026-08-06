@@ -1,5 +1,5 @@
 import { useEffect, useState, useMemo } from "react";
-import { collection, query, where, onSnapshot } from "firebase/firestore";
+import { collection, onSnapshot } from "firebase/firestore";
 import { db, auth } from "../firebase";
 import { logActivity } from "../utils/logActivity";
 import { useAuth } from "../context/AuthContext";
@@ -41,15 +41,28 @@ export default function DashboardAnalytics() {
     const unsubs = [];
 
     collections.forEach((colName) => {
-      const q = query(collection(db, colName), where("userId", "==", user.uid));
-      const stateKey = colName === "activity_logs" ? "logs" : colName;
-      const unsub = onSnapshot(q, (snapshot) => {
-        setData((prev) => ({
-          ...prev,
-          [stateKey]: snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }))
-        }));
-      }, (error) => console.error(`Error fetching ${colName}:`, error));
-      
+     const stateKey =
+  colName === "activity_logs"
+    ? "logs"
+    : colName;
+
+const unsub = onSnapshot(
+  collection(db, colName),
+  (snapshot) => {
+    setData((prev) => ({
+      ...prev,
+      [stateKey]: snapshot.docs.map((doc) => ({
+        id: doc.id,
+        ...doc.data(),
+      })),
+    }));
+  },
+  (error) =>
+    console.error(
+      `Error fetching ${colName}:`,
+      error
+    )
+);
       unsubs.push(unsub);
     });
 

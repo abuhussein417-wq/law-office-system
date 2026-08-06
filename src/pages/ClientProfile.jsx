@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { collection, getDocs } from "firebase/firestore";
 import { db } from "../firebase";
+import { auth } from "../firebase";
+import { logActivity } from "../utils/logActivity";
 
 export default function ClientProfile() {
   const { id } = useParams();
@@ -17,64 +19,128 @@ export default function ClientProfile() {
   const [files, setFiles] = useState([]); 
 
   useEffect(() => {
-    loadData();
-  }, [id]);
+  loadData();
+}, [id]);
+const [profileLogged, setProfileLogged] = useState(false);
+useEffect(() => {
+  if (!client?.id || profileLogged) return;
 
-  const loadData = async () => {
-    try {
-      // 1. جلب العميل
-      const clientsSnap = await getDocs(collection(db, "clients"));
-      const clientData = clientsSnap.docs
-        .map((doc) => ({ id: doc.id, ...doc.data() }))
-        .find((item) => item.id === id);
-      setClient(clientData);
+  const logView = async () => {
+    await logActivity({
+      action: "VIEW_CLIENT_PROFILE",
+      user: auth.currentUser,
+      entityType: "CLIENT",
+      targetId: client.id,
+      targetName: client.name,
+    });
 
-      // 2. جلب القضايا (يجب جلبها أولاً لاستخراج الـ caseIds)
-      const casesSnap = await getDocs(collection(db, "cases"));
-      const clientCases = casesSnap.docs
-        .map((doc) => ({ id: doc.id, ...doc.data() }))
-        .filter((item) => item.clientId === id);
-      setCases(clientCases);
-
-      const caseIds = clientCases.map((item) => item.id);
-
-      // 3. جلب الجلسات
-      const sessionsSnap = await getDocs(collection(db, "sessions"));
-      const clientSessions = sessionsSnap.docs
-        .map((doc) => ({ id: doc.id, ...doc.data() }))
-        .filter(
-          (item) => item.clientId === id || caseIds.includes(item.caseId)
-        );
-      setSessions(clientSessions);
-
-      // 4. جلب الأموال
-      const moneySnap = await getDocs(collection(db, "money"));
-      const clientMoney = moneySnap.docs
-        .map((doc) => ({ id: doc.id, ...doc.data() }))
-        .filter((item) => item.clientId === id);
-      setMoney(clientMoney);
-
-      // 5. جلب الملفات (تم نقلها هنا لتستخدم caseIds بعد تعريفه)
-      const filesSnap = await getDocs(collection(db, "caseFiles"));
-      const clientFiles = filesSnap.docs
-        .map((doc) => ({ id: doc.id, ...doc.data() }))
-        .filter((file) => caseIds.includes(file.caseId));
-      setFiles(clientFiles);
-
-      // 6. جلب النشاطات
-      const logsSnap = await getDocs(collection(db, "activity_logs"));
-      const clientLogs = logsSnap.docs
-        .map((doc) => ({ id: doc.id, ...doc.data() }))
-        .filter((item) => item.action?.includes(clientData?.name));
-      setActivities(clientLogs);
-
-    } catch (error) {
-      console.log(error);
-    } finally {
-      setLoading(false);
-    }
+    setProfileLogged(true);
   };
 
+  logView();
+}, [client?.id, profileLogged]);
+useEffect(() => {
+  setProfileLogged(false);
+}, [id]);
+const loadData = async () => {
+  try {
+    // العميل
+    const clientsSnap = await getDocs(collection(db, "clients"));
+
+    const clientData = clientsSnap.docs
+      .map((doc) => ({
+        id: doc.id,
+        ...doc.data(),
+      }))
+      .find((item) => item.id === id);
+
+    setClient(clientData);
+
+    // القضايا
+    const casesSnap = await getDocs(collection(db, "cases"));
+
+    const clientCases = casesSnap.docs
+      .map((doc) => ({
+        id: doc.id,
+        ...doc.data(),
+      }))
+      .filter((item) => item.clientId === id);
+
+    setCases(clientCases);
+
+    const caseIds = clientCases.map((item) => item.id);
+
+    // الجلسات
+    const sessionsSnap = await getDocs(collection(db, "sessions"));
+
+    const clientSessions = sessionsSnap.docs
+      .map((doc) => ({
+        id: doc.id,
+        ...doc.data(),
+      }))
+      .filter(
+        (item) =>
+          item.clientId === id ||
+          caseIds.includes(item.caseId)
+      );
+
+    setSessions(clientSessions);
+
+    // الأموال
+    const moneySnap = await getDocs(collection(db, "money"));
+
+    const clientMoney = moneySnap.docs
+      .map((doc) => ({
+        id: doc.id,
+        ...doc.data(),
+      }))
+      .filter((item) => item.clientId === id);
+
+    setMoney(clientMoney);
+
+    // الملفات
+    const filesSnap = await getDocs(collection(db, "caseFiles"));
+
+    const clientFiles = filesSnap.docs
+      .map((doc) => ({
+        id: doc.id,
+        ...doc.data(),
+      }))
+      .filter((file) =>
+        caseIds.includes(file.caseId)
+      );
+
+    setFiles(clientFiles);
+
+    // النشاطات
+    const logsSnap = await getDocs(
+      collection(db, "activity_logs")
+    );
+
+    const clientLogs = logsSnap.docs
+      .map((doc) => ({
+        id: doc.id,
+        ...doc.data(),
+      }))
+      .filter(
+        (item) =>
+          item.entityType === "CLIENT" &&
+          item.targetId === id
+      );
+
+   setActivities(
+  clientLogs.sort(
+    (a, b) =>
+      (b.createdAt?.seconds || 0) -
+      (a.createdAt?.seconds || 0)
+  )
+);
+  } catch (error) {
+    console.error(error);
+  } finally {
+    setLoading(false);
+  }
+};
   if (loading) {
     return (
       <div className="p-10 text-center">
@@ -104,34 +170,42 @@ export default function ClientProfile() {
         <p>📝 {client?.notes}</p>
       </div>
 
-      {/* الإحصائيات */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-10">
-        <div className="bg-blue-100 p-6 rounded-3xl">
-          <h2 className="font-bold mb-2">⚖️ القضايا</h2>
-          <p className="text-5xl font-bold">{cases.length}</p>
-        </div>
-        <div className="bg-green-100 p-6 rounded-3xl">
-          <h2 className="font-bold mb-2">📅 الجلسات</h2>
-          <p className="text-5xl font-bold">{sessions.length}</p>
-        </div>
-        <div className="bg-yellow-100 p-6 rounded-3xl">
-          <h2 className="font-bold mb-2">💰 الأتعاب</h2>
-         <p className="text-5xl font-bold">
-  {totalMoney.toLocaleString()}
-</p>
-<div className="bg-purple-100 p-6 rounded-3xl">
+     {/* الإحصائيات */}
+<div className="grid grid-cols-1 md:grid-cols-4 gap-5 mb-10">
 
-  <h2 className="font-bold mb-2">
-    🧾 العمليات المالية
-  </h2>
+  <div className="bg-blue-100 p-6 rounded-3xl">
+    <h2 className="font-bold mb-2">⚖️ القضايا</h2>
+    <p className="text-5xl font-bold">
+      {cases.length}
+    </p>
+  </div>
 
-  <p className="text-5xl font-bold">
-    {money.length}
-  </p>
+  <div className="bg-green-100 p-6 rounded-3xl">
+    <h2 className="font-bold mb-2">📅 الجلسات</h2>
+    <p className="text-5xl font-bold">
+      {sessions.length}
+    </p>
+  </div>
+
+  <div className="bg-yellow-100 p-6 rounded-3xl">
+    <h2 className="font-bold mb-2">💰 الأتعاب</h2>
+    <p className="text-5xl font-bold">
+      {totalMoney.toLocaleString()}
+    </p>
+  </div>
+
+  <div className="bg-purple-100 p-6 rounded-3xl">
+    <h2 className="font-bold mb-2">
+      🧾 العمليات المالية
+    </h2>
+
+    <p className="text-5xl font-bold">
+      {money.length}
+    </p>
+  </div>
 
 </div>
-        </div>
-      </div>
+        
 
       {/* القضايا */}
       <div className="bg-white dark:bg-gray-900 p-8 rounded-3xl shadow mb-10">
@@ -252,9 +326,27 @@ export default function ClientProfile() {
           <p>لا توجد نشاطات</p>
         ) : (
           activities.map((item) => (
-            <div key={item.id} className="border-b py-3">
-              <p>{item.action}</p>
-              <p className="text-sm text-gray-500">{item.user}</p>
+            <div
+  key={item.id}
+  className="border-b py-3 last:border-b-0"
+>
+              <p className="font-semibold text-lg">
+  {actionLabels[item.action] || item.action}
+</p>
+
+{item.targetName && (
+  <p className="text-sm text-blue-600">
+    {item.targetName}
+  </p>
+)}
+            <p className="text-sm text-gray-500">
+  {item.userName || item.userEmail || "مستخدم غير معروف"}
+</p>
+{item.localTimestamp && (
+  <p className="text-xs text-gray-400">
+    {new Date(item.localTimestamp).toLocaleString("ar-EG")}
+  </p>
+)}
             </div>
           ))
         )}

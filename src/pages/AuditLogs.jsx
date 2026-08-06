@@ -13,22 +13,27 @@ export default function AuditLogs() {
 
 
   useEffect(() => {
-    const unsubscribe = onSnapshot(
-      collection(db, "activity_logs"),
-      (snapshot) => {
-        const data = snapshot.docs.map((doc) => ({
-          id: doc.id,
-          ...doc.data(),
-        }));
+  const unsubscribe = onSnapshot(
+    collection(db, "activity_logs"),
 
-        setLogs(data);
-        setLoading(false);
-      }
-    );
+    (snapshot) => {
+      const data = snapshot.docs.map((doc) => ({
+        id: doc.id,
+        ...doc.data(),
+      }));
 
-    return () => unsubscribe();
-  }, []);
+      setLogs(data);
+      setLoading(false);
+    },
 
+    (error) => {
+      console.error("Error loading audit logs:", error);
+      setLoading(false);
+    }
+  );
+
+  return () => unsubscribe();
+}, []);
   const filteredLogs = useMemo(() => {
     return logs
       .filter((log) => {
@@ -53,11 +58,17 @@ export default function AuditLogs() {
           return false;
         }
 
-        const createdAt =
-          log.createdAt?.toDate?.()
-            ? log.createdAt.toDate()
-            : null;
+       const getLogDate = (log) => {
+  if (log.createdAt?.toDate) {
+    return log.createdAt.toDate();
+  }
 
+  if (log.localTimestamp) {
+    return new Date(log.localTimestamp);
+  }
+
+  return null;
+};
         if (
           dateFrom &&
           createdAt &&
@@ -111,35 +122,89 @@ export default function AuditLogs() {
     return "text-indigo-600";
   };
 
-  const actionLabels = {
-    CREATE_CASE: "⚖️ إنشاء قضية",
-    UPDATE_CASE: "✏️ تعديل قضية",
-    DELETE_CASE: "🗑️ حذف قضية",
+ const actionLabels = {
+  // Users
+  CREATE_USER: "➕ إنشاء مستخدم",
+  UPDATE_USER: "✏️ تعديل مستخدم",
+  DELETE_USER: "🗑️ حذف مستخدم",
+  UPDATE_ROLE: "👤 تغيير دور مستخدم",
+  UPDATE_PERMISSION: "🔐 تعديل صلاحية",
 
-    CREATE_SESSION: "📅 إنشاء جلسة",
-    UPDATE_SESSION: "✏️ تعديل جلسة",
-    DELETE_SESSION: "🗑️ حذف جلسة",
+  // Auth
+  LOGIN: "🔓 تسجيل دخول",
+  LOGOUT: "🔒 تسجيل خروج",
 
-    CREATE_TASK: "✅ إنشاء مهمة",
-    UPDATE_TASK_STATUS: "🔄 تحديث حالة مهمة",
+  // Clients
+  CREATE_CLIENT: "➕ إنشاء عميل",
+  UPDATE_CLIENT: "✏️ تعديل عميل",
+  DELETE_CLIENT: "🗑️ حذف عميل",
+  VIEW_CLIENT: "👁️ عرض ملف عميل",
+  OPEN_CLIENT_PROFILE: "📂 فتح ملف العميل",
 
-    MOVE_CALENDAR_EVENT: "📅 نقل حدث بالتقويم",
-    VIEW_CALENDAR_EVENT: "👁️ عرض حدث",
+  // Cases
+  CREATE_CASE: "⚖️ إنشاء قضية",
+  UPDATE_CASE: "✏️ تعديل قضية",
+  DELETE_CASE: "🗑️ حذف قضية",
+  VIEW_CASE: "👁️ عرض قضية",
 
-    ADD_INCOME: "💰 إضافة إيراد",
-    ADD_EXPENSE: "💸 إضافة مصروف",
-    DELETE_MONEY_RECORD: "🗑️ حذف حركة مالية",
+  // Sessions
+  CREATE_SESSION: "📅 إنشاء جلسة",
+  UPDATE_SESSION: "✏️ تعديل جلسة",
+  DELETE_SESSION: "🗑️ حذف جلسة",
+  VIEW_SESSION: "👁️ عرض جلسة",
 
-    GLOBAL_SEARCH: "🔍 بحث بالنظام",
-  };
+  // Tasks
+  CREATE_TASK: "✅ إنشاء مهمة",
+  UPDATE_TASK: "✏️ تعديل مهمة",
+  DELETE_TASK: "🗑️ حذف مهمة",
+  UPDATE_TASK_STATUS: "📌 تحديث حالة مهمة",
+  ADD_TASK_COMMENT: "💬 إضافة تعليق",
+  VIEW_TASK: "👁️ عرض مهمة",
 
-  const users = [
-    ...new Set(
+  // Calendar
+  MOVE_CALENDAR_EVENT: "📅 نقل حدث بالتقويم",
+  VIEW_CALENDAR_EVENT: "👁️ عرض حدث",
+
+  // Money
+  CREATE_MONEY: "💰 إضافة حركة مالية",
+  UPDATE_MONEY: "✏️ تعديل حركة مالية",
+  DELETE_MONEY: "🗑️ حذف حركة مالية",
+  ADD_INCOME: "💰 إضافة إيراد",
+  ADD_EXPENSE: "💸 إضافة مصروف",
+  DELETE_MONEY_RECORD: "🗑️ حذف حركة مالية",
+
+  // Notifications
+  CREATE_NOTIFICATION: "🔔 إنشاء إشعار",
+  DELETE_NOTIFICATION: "🗑️ حذف إشعار",
+  DELETE_ALL_NOTIFICATIONS: "🗑️ حذف جميع الإشعارات",
+  MARK_NOTIFICATION_READ: "👁️ قراءة إشعار",
+  MARK_ALL_NOTIFICATIONS_READ: "👁️ قراءة جميع الإشعارات",
+
+  // Backup
+  CREATE_BACKUP: "💾 إنشاء نسخة احتياطية",
+  RESTORE_BACKUP: "♻️ استعادة نسخة احتياطية",
+
+  // Export
+  EXPORT_CLIENTS: "📊 تصدير العملاء",
+  EXPORT_CLIENTS_EXCEL: "📊 تصدير العملاء Excel",
+  EXPORT_CASES: "📊 تصدير القضايا",
+  EXPORT_CASES_EXCEL: "📊 تصدير القضايا Excel",
+  EXPORT_CASES_PDF: "📄 تصدير القضايا PDF",
+  EXPORT_SESSIONS: "📊 تصدير الجلسات",
+  EXPORT_TASKS: "📊 تصدير المهام",
+
+  // Search
+  GLOBAL_SEARCH: "🔍 بحث بالنظام",
+};
+  const users = useMemo(
+  () =>
+    [...new Set(
       logs
         .map((log) => log.userName)
         .filter(Boolean)
-    ),
-  ];
+    )].sort(),
+  [logs]
+);
 
   const uniqueUsers = new Set(
     logs.map((l) => l.userName).filter(Boolean)

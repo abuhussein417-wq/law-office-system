@@ -351,9 +351,10 @@ modelsUsage: "استخدام النماذج",
   "backupCreated": "✅ تم إنشاء النسخة الاحتياطية",
   "backupFailed": "❌ فشل إنشاء النسخة الاحتياطية",
   "backupRestored": "✅ تم استعادة النسخة الاحتياطية",
-  "invalidBackup": "❌ ملف النسخة الاحتياطية غير صالح"
+  "invalidBackup": "❌ ملف النسخة الاحتياطية غير صالح",
+  "thisMonth": "هذا الشهر",
 
-
+ "selectClient": "اختر العميل"
 
       },
   },
@@ -379,6 +380,7 @@ modelsUsage: "استخدام النماذج",
           ai: "AI Assistant",
           calendar: "Calendar",
           caseFiles: "Case Files",
+"selectClient": "Select Client",
 
           files: "Files",
           statistics: "Statistics",
@@ -397,7 +399,7 @@ addClient: "Add Client",
 updateClient: "Update Client",
 
 searchClient: "Search Client...",
-
+"thisMonth": "This Month",
 edit: "Edit",
 delete: "Delete",
 

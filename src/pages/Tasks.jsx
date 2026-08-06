@@ -32,6 +32,11 @@ import i18n from "../i18n";
 
 import { auth } from "../firebase";
 import { logActivity } from "../utils/logActivity";
+import {
+  createGlobalNotification,
+} from "../context/NotificationContext";
+
+
 export default function Tasks() {
 
   const { t } =
@@ -143,26 +148,26 @@ export default function Tasks() {
       )
         return;
 
-     await addDoc (
-        collection(
-          db,
-          "tasks"
-        ),
-        {
-          userId: auth.currentUser?.uid || "",
+     const docRef = await addDoc(
+  collection(
+    db,
+    "tasks"
+  ),
+  {
     title,
     employee,
     date,
     time,
     priority,
-    status: "inProgress",
+    status: "قيد التنفيذ",
     createdAt: new Date(),
-        }
-      );
-      await logActivity({
+  }
+);
+    await logActivity({
   action: "CREATE_TASK",
   user: auth.currentUser,
   entityType: "TASK",
+  targetId: docRef.id,
   targetName: title,
   details: {
     employee,
@@ -172,22 +177,19 @@ export default function Tasks() {
   },
 });
 
-      await addDoc(
-        collection(
-          db,
-          "notifications"
-        ),
-        {
-          message:
-            `✅ ${t("addTask")} ${title}`,
-          read: false,
 
-          createdAt:
-            new Date(),
-        }
-      );
+console.log("BEFORE NOTIFICATION");
+      await createGlobalNotification({
+  title: "مهمة جديدة",
+  message: `✅ ${t("addTask")} ${title}`,
+  type: "TASK",
+  targetId: docRef.id,
+  priority: "normal",
+  createdBy: auth.currentUser?.email || "",
+  createdById: auth.currentUser?.uid || "",
+});
       
-
+console.log("AFTER NOTIFICATION");
       setTitle("");
       setEmployee("");
       setDate("");
@@ -218,27 +220,25 @@ export default function Tasks() {
         }
       );
 
-      await addDoc(
-        collection(
-          db,
-          "notifications"
-        ),
-        {
-          message:
-            `💬 ${t("newCommentAdded")} ${viewTask.title}`,
+      await createGlobalNotification({
+  title: "تعليق جديد",
+  message: `💬 ${t("newCommentAdded")} ${viewTask.title}`,
+  type: "TASK",
+  targetId: viewTask.id,
+  priority: "normal",
+  createdBy: auth.currentUser?.email || "",
+  createdById: auth.currentUser?.uid || "",
+});
 
-          read: false,
-
-          createdAt:
-            new Date(),
-        }
-      );
 await logActivity({
   action: "ADD_TASK_COMMENT",
   user: auth.currentUser,
   entityType: "TASK",
   targetId: viewTask.id,
   targetName: viewTask.title,
+  details: {
+    comment,
+  },
 });
       setComment("");
 
@@ -324,21 +324,15 @@ await logActivity({
     status: editStatus,
   },
 });
-      await addDoc(
-        collection(
-          db,
-          "notifications"
-        ),
-        {
-          message:
-          `✏️ ${t("taskUpdated")} ${editTitle}`,
-          
-          read: false,
-         createdAt:
-            new Date(),
-        }
-      );
-
+    await createGlobalNotification({
+  title: "تعديل مهمة",
+  message: `✏️ ${t("taskUpdated")} ${editTitle}`,
+  type: "TASK",
+  targetId: editingTask.id,
+  priority: "normal",
+  createdBy: auth.currentUser?.email || "",
+  createdById: auth.currentUser?.uid || "",
+});
       setEditingTask(
         null
       );
@@ -356,6 +350,13 @@ await logActivity({
   entityType: "TASK",
   targetId: id,
   targetName: taskToDelete?.title || "",
+  details: {
+    employee: taskToDelete?.employee || "",
+    date: taskToDelete?.date || "",
+    time: taskToDelete?.time || "",
+    priority: taskToDelete?.priority || "",
+    status: taskToDelete?.status || "",
+  },
 });
       await deleteDoc(
         doc(
@@ -365,21 +366,15 @@ await logActivity({
         )
       );
 
-      await addDoc(
-        collection(
-          db,
-          "notifications"
-        ),
-        {
-          message:
-            `🗑️ ${t("taskDeleted")}`,
-
-          read: false,
-
-          createdAt:
-            new Date(),
-        }
-      );
+      await createGlobalNotification({
+  title: "حذف مهمة",
+  message: `🗑️ ${t("taskDeleted")}`,
+  type: "TASK",
+  targetId: id,
+  priority: "high",
+  createdBy: auth.currentUser?.email || "",
+  createdById: auth.currentUser?.uid || "",
+});
 
       getTasks();
     };
@@ -401,14 +396,15 @@ await logActivity({
         ? t("completed")
         : t("late");
 
-    await addDoc(
-      collection(db, "notifications"),
-      {
-        message: `📌 ${t("taskStatusUpdated")} ${statusLabel}`,
-        read: false,
-        createdAt: new Date(),
-      }
-    );
+   await createGlobalNotification({
+  title: "تغيير حالة مهمة",
+  message: `📌 ${t("taskStatusUpdated")} ${statusLabel}`,
+  type: "TASK",
+  targetId: id,
+  priority: "normal",
+  createdBy: auth.currentUser?.email || "",
+  createdById: auth.currentUser?.uid || "",
+});
 
     await logActivity({
       action: "UPDATE_TASK_STATUS",
@@ -732,21 +728,28 @@ await logActivity({
                   <div className="flex gap-3">
 
                     <button
-                      onClick={() => {
+                     onClick={async () => {
 
-                        setViewTask(task);
-                        logActivity({
+  setViewTask(task);
+
+  await logActivity({
   action: "VIEW_TASK",
   user: auth.currentUser,
   entityType: "TASK",
   targetId: task.id,
   targetName: task.title,
+  details: {
+    employee: task.employee,
+    date: task.date,
+    time: task.time,
+    priority: task.priority,
+    status: task.status,
+  },
 });
 
-                        getComments(
-                          task.id
-                        );
-                      }}
+  getComments(task.id);
+}}
+
                       className="bg-gray-100 p-3 rounded-xl"
                     >
 

@@ -1,11 +1,23 @@
 import { useEffect, useState } from "react";
-import { collection, onSnapshot, deleteDoc, doc, query, orderBy, getDocs, addDoc, where } from "firebase/firestore";
+import {
+  collection,
+  onSnapshot,
+  deleteDoc,
+  doc,
+  query,
+  orderBy,
+  getDocs,
+  addDoc,
+  where,
+  setDoc,
+} from "firebase/firestore";
 import { db, auth } from "../firebase";
 import { useAuth } from "../context/AuthContext";
 import { logActivity } from "../utils/logActivity";
 import { useTranslation } from "react-i18next";
 import i18n from "../i18n";
 import toast from "react-hot-toast";
+
 
 // دوال مساعدة خارجية
 const getTotalRecords = (data) =>
@@ -48,10 +60,10 @@ const restoreBackup = async (item) => {
 
           const { id, ...data } = record;
 
-          await addDoc(
-            collection(db, collectionName),
-            data
-          );
+         await setDoc(
+  doc(db, collectionName, id),
+  data
+);
 
           restoredCount++;
         } catch (err) {

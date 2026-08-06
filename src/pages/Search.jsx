@@ -79,7 +79,7 @@ export default function Search() {
     if (auth.currentUser) {
       await logActivity({ action: "GLOBAL_SEARCH_OPEN_RESULT", user: auth.currentUser, entityType: item._collection.toUpperCase(), targetId: item.id, targetName: item.name || item.caseNumber || "" });
     }
-    const routes = { clients: "/clients", cases: "/cases", sessions: "/sessions", tasks: "/tasks", files: "/casefiles", logs: "/activity" };
+    const routes = { clients: "/clients", cases: "/cases", sessions: "/sessions", tasks: "/tasks", files: "/casefiles",logs: "/activity"};
     if (routes[item._collection]) navigate(routes[item._collection]);
   };
 

@@ -1,10 +1,25 @@
 import { useEffect, useState, useRef, useMemo } from "react";
-import { collection, onSnapshot, query, orderBy, deleteDoc, doc, serverTimestamp, addDoc } from "firebase/firestore";
+import {
+  collection,
+  onSnapshot,
+  query,
+  orderBy,
+  deleteDoc,
+  doc,
+  serverTimestamp,
+  addDoc,
+  updateDoc,
+} from "firebase/firestore";
 import { db } from "../firebase";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../context/AuthContext";
 import { logActivity } from "../utils/logActivity";
 import i18n from "../i18n";
+
+
+
+
+
 
 const formatFileSize = (bytes) => {
   if (!bytes) return "غير معروف";
@@ -37,6 +52,12 @@ export default function CaseFiles() {
   const [search, setSearch] = useState("");
   const fileInputRef = useRef(null);
 
+  const [editingFile, setEditingFile] = useState(null);
+const [editName, setEditName] = useState("");
+const [editCaseId, setEditCaseId] = useState("");
+const [savingEdit, setSavingEdit] = useState(false);
+const [fileDescription, setFileDescription] = useState("");
+const [fileCategory, setFileCategory] = useState("مستند قضية");
   useEffect(() => {
     const unsubscribeCases = onSnapshot(collection(db, "cases"), (snapshot) => {
       setCases(snapshot.docs.map(d => ({ id: d.id, ...d.data() })));
@@ -98,6 +119,8 @@ export default function CaseFiles() {
         caseId: selectedCaseId,
         caseNumber: selectedCase.caseNumber || "بدون رقم",
         clientName: selectedCase.clientName || "غير معروف",
+        description: fileDescription,
+         category: fileCategory,
         uploadedBy: userName,
         uploadedAt: serverTimestamp(),
       });
@@ -108,6 +131,8 @@ export default function CaseFiles() {
       if (fileInputRef.current) fileInputRef.current.value = "";
       setSelectedCaseId("");
       alert(t("fileUploaded"));
+      setFileDescription("");
+setFileCategory("مستند قضية");
     } catch (error) { console.error(error); alert(error.message); } 
     finally { setUploading(false); }
   };
@@ -148,8 +173,48 @@ export default function CaseFiles() {
     if (caseCompare !== 0) return caseCompare;
     return (b.uploadedAt?.seconds || 0) - (a.uploadedAt?.seconds || 0);
   });
+const openEditModal = (item) => {
+  setEditingFile(item);
+  setEditName(item.name || "");
+  setEditCaseId(item.caseId || "");
+};
 
-  if (!permissions?.canViewCases) return <div className="p-10 text-center dark:text-white">🚫 لا تملك صلاحية الوصول</div>;
+const saveEdit = async () => {
+  if (!editingFile) return;
+
+  try {
+    setSavingEdit(true);
+
+    const selectedCase = cases.find(
+      (c) => c.id === editCaseId
+    );
+
+    await updateDoc(
+      doc(db, "caseFiles", editingFile.id),
+      {
+        name: editName,
+        caseId: editCaseId,
+        caseNumber:
+          selectedCase?.caseNumber || "",
+        clientName:
+          selectedCase?.clientName || "",
+      }
+    );
+await logActivity(
+  `تم تعديل الملف ${editName}`,
+  user?.displayName || user?.email || "مستخدم"
+);
+    setEditingFile(null);
+
+    alert("تم تعديل الملف بنجاح");
+  } catch (error) {
+    console.error(error);
+    alert("فشل تعديل الملف");
+  } finally {
+    setSavingEdit(false);
+  }
+};
+  if (!permissions?.canViewCaseFiles) return <div className="p-10 text-center dark:text-white">🚫 لا تملك صلاحية الوصول</div>;
 
   return (
     <div className="p-4 md:p-10" dir={i18n.language === "ar" ? "rtl" : "ltr"}>
@@ -162,6 +227,26 @@ export default function CaseFiles() {
             {cases.map(c => <option key={c.id} value={c.id}>{c.caseNumber} - {c.clientName}</option>)}
           </select>
           <input ref={fileInputRef} type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.zip,.jpg,.jpeg,.png" onChange={(e) => setFile(e.target.files[0])} className="mb-5 block dark:text-white" />
+          <textarea
+  value={fileDescription}
+  onChange={(e) => setFileDescription(e.target.value)}
+  placeholder="وصف الملف"
+  className="w-full border p-3 rounded-xl mb-4 dark:bg-gray-800 dark:text-white"
+/>
+
+<select
+  value={fileCategory}
+  onChange={(e) => setFileCategory(e.target.value)}
+  className="w-full border p-3 rounded-xl mb-4 dark:bg-gray-800 dark:text-white"
+>
+  <option>مستند قضية</option>
+  <option>عقد</option>
+  <option>مذكرة</option>
+  <option>حكم</option>
+  <option>إيصال</option>
+  <option>مستند عميل</option>
+  <option>أخرى</option>
+</select>
           {file && <p className="text-sm text-gray-500 mb-4">الملف المختار: {file.name}</p>}
           <button onClick={uploadFile} disabled={uploading} className={`px-8 py-3 rounded-2xl text-white ${uploading ? "bg-gray-500 cursor-not-allowed" : "bg-black hover:bg-gray-800"}`}>
             {uploading ? t("uploading") : t("uploadFile")}
@@ -202,6 +287,14 @@ export default function CaseFiles() {
                 <p className="text-xs text-gray-500 mt-1">{formatFileSize(item.size)}</p>
                 <p className="text-sm text-indigo-600 dark:text-indigo-400">⚖️ {item.caseNumber}</p>
                 <p className="text-xs text-gray-500">👨‍💼 {item.clientName || "عميل قديم"}</p>
+                  <p className="text-xs text-gray-500">
+  🏷️ {item.category || "غير محدد"}
+</p>
+
+<p className="text-xs text-gray-500">
+  📝 {item.description || "-"}
+</p>
+
                 <p className="text-xs text-gray-500">👤 {item.uploadedBy || "غير معروف"}</p>
                 <p className="text-xs text-gray-500">📅 {item.uploadedAt?.toDate?.().toLocaleString("ar-EG")}</p>
                 
@@ -216,13 +309,76 @@ export default function CaseFiles() {
                 
                 <a href={item.url} target="_blank" rel="noopener noreferrer" className="text-blue-500 text-sm underline block mt-2">{t("openFile")}</a>
               </div>
-              {permissions?.canDeleteFiles && (
-                <button onClick={() => deleteFile(item)} disabled={deletingId === item.id} className={`text-red-500 hover:bg-red-50 p-2 rounded-full ${deletingId === item.id ? "opacity-50" : ""}`}>🗑️</button>
-              )}
+             <div className="flex flex-col gap-2">
+  <button
+    onClick={() => openEditModal(item)}
+    className="text-blue-500 hover:bg-blue-50 p-2 rounded-full"
+  >
+    ✏️
+  </button>
+
+  {permissions?.canDeleteFiles && (
+    <button
+      onClick={() => deleteFile(item)}
+      disabled={deletingId === item.id}
+      className={`text-red-500 hover:bg-red-50 p-2 rounded-full ${
+        deletingId === item.id ? "opacity-50" : ""
+      }`}
+    >
+      🗑️
+    </button>
+  )}
+</div>
             </div>
           ))
         )}
       </div>
+      {editingFile && (
+  <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+    <div className="bg-white dark:bg-gray-900 p-6 rounded-3xl w-full max-w-md">
+      <h2 className="text-2xl font-bold mb-4 dark:text-white">
+        تعديل الملف
+      </h2>
+
+      <input
+        type="text"
+        value={editName}
+        onChange={(e) => setEditName(e.target.value)}
+        className="w-full border p-3 rounded-xl mb-4"
+        placeholder="اسم الملف"
+      />
+
+      <select
+        value={editCaseId}
+        onChange={(e) => setEditCaseId(e.target.value)}
+        className="w-full border p-3 rounded-xl mb-4"
+      >
+        {cases.map((c) => (
+          <option key={c.id} value={c.id}>
+            {c.caseNumber} - {c.clientName}
+          </option>
+        ))}
+      </select>
+
+      <div className="flex gap-3">
+        <button
+          onClick={saveEdit}
+          disabled={savingEdit}
+          className="flex-1 bg-green-600 text-white p-3 rounded-xl"
+        >
+          حفظ
+        </button>
+
+        <button
+          onClick={() => setEditingFile(null)}
+          className="flex-1 bg-gray-500 text-white p-3 rounded-xl"
+        >
+          إلغاء
+        </button>
+      </div>
+    </div>
+  </div>
+)}
     </div>
   );
 }

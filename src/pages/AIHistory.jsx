@@ -8,6 +8,10 @@ import {
   getDocs,
   deleteDoc,
   doc,
+  addDoc,
+  query,
+  orderBy,
+  serverTimestamp,
 } from "firebase/firestore";
 
 import {
@@ -24,48 +28,56 @@ export default function AIHistory() {
   const [history, setHistory] =
     useState([]);
 
-  const getHistory =
-    async () => {
+  const getHistory = async () => {
+  const q = query(
+    collection(db, "ai_history"),
+    orderBy("createdAt", "desc")
+  );
 
-      const data =
-        await getDocs(
-          collection(
-            db,
-            "ai_history"
-          )
-        );
+  const data = await getDocs(q);
 
-      setHistory(
-        data.docs.map((doc) => ({
-          ...doc.data(),
-          id: doc.id,
-        }))
-      );
-    };
-
+  setHistory(
+    data.docs.map((doc) => ({
+      ...doc.data(),
+      id: doc.id,
+    }))
+  );
+};
   useEffect(() => {
 
     getHistory();
 
   }, []);
 
-  const deleteHistory =
-    async (id) => {
+ const deleteHistory = async (id) => {
+  if (
+    !window.confirm(
+      "هل تريد حذف السجل؟"
+    )
+  ) {
+    return;
+  }
 
-      const historyDoc =
-        doc(
-          db,
-          "ai_history",
-          id
-        );
+  const historyDoc = doc(
+    db,
+    "ai_history",
+    id
+  );
 
-      await deleteDoc(
-        historyDoc
-      );
+  await deleteDoc(historyDoc);
 
-      getHistory();
-    };
+  await addDoc(
+    collection(db, "activity_logs"),
+    {
+      action: "DELETE_AI_HISTORY",
+      entityType: "AI",
+      targetName: id,
+      createdAt: serverTimestamp(),
+    }
+  );
 
+  getHistory();
+};
   return (
 
     

@@ -143,21 +143,27 @@ export default function Clients() {
   };
 
 const handleClientClick = (client) => {
+  if (selectedClient?.id === client.id) {
+    setSelectedClient(null);
+    return;
+  }
+
   setSelectedClient(client);
 
   fetchClientCasesAndSessions(client.id);
 
   logActivity({
-    action: "VIEW_CLIENT",
+    action: "VIEW_CLIENT_DETAILS",
     user: auth.currentUser,
     entityType: "CLIENT",
     targetId: client.id,
     targetName: client.name,
   });
+
 };
 
   const addClient = async () => {
-    if (!name || !phone || !permissions?.canAddClients) return;
+    if (!name || !phone || !permissions?.canCreateClients) return;
     if (actionLoading) return;
 
     setActionLoading(true);
@@ -241,6 +247,7 @@ const handleClientClick = (client) => {
         targetName: client?.name || "",
         details: {
           phone: client?.phone || "",
+           notes: client?.notes || "",
         },
       });
 
@@ -255,6 +262,7 @@ const handleClientClick = (client) => {
   };
 
   const exportExcel = async () => {
+    if (!permissions?.canExportClients) return;
     const worksheet = XLSX.utils.json_to_sheet(
       clients.map((client) => ({
         "اسم العميل": client.name || "",
@@ -278,12 +286,14 @@ const handleClientClick = (client) => {
     });
 
     await logActivity({
-      action: "EXPORT_CLIENTS_EXCEL",
-      user: auth.currentUser,
-      entityType: "CLIENT",
-      targetName: "Clients Excel",
-    });
-
+  action: "EXPORT_CLIENTS_EXCEL",
+  user: auth.currentUser,
+  entityType: "CLIENT",
+  targetName: "Clients Excel",
+  details: {
+    totalClients: clients.length,
+  },
+});
     saveAs(data, "clients.xlsx");
   };
 
@@ -344,7 +354,7 @@ const handleClientClick = (client) => {
         </div>
       </div>
 
-      {(permissions?.canAddClients || permissions?.canEditClients) && (
+      {(permissions?.canCreateClients || permissions?.canEditClients) && (
         <div className="bg-white dark:bg-gray-900 p-8 rounded-3xl shadow border mb-10">
           <h3 className="text-xl font-bold mb-4 text-gray-700 dark:text-gray-300">
             {editingId ? t("editClient") : t("addClient")}
@@ -396,7 +406,7 @@ const handleClientClick = (client) => {
               </button>
             </div>
           ) : (
-            permissions?.canAddClients && (
+            permissions?.canCreateClients && (
               <button
                 type="button"
                 onClick={addClient}
@@ -441,33 +451,33 @@ const handleClientClick = (client) => {
               )}
 
               <div className="flex gap-3 flex-wrap mt-4">
-                {permissions?.canEditClients && (
-                  <button
-                    type="button"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      startEdit(client);
-                    }}
-                    className="bg-blue-500 text-white px-5 py-2 rounded-xl hover:bg-blue-600 transition"
-                  >
-                    {t("edit")}
-                  </button>
-                )}
+               {permissions?.canEditClients && (
+  <button
+    type="button"
+    onClick={(event) => {
+      event.stopPropagation();
+      startEdit(client);
+    }}
+    className="bg-blue-500 text-white px-5 py-2 rounded-xl hover:bg-blue-600 transition"
+  >
+    {t("edit")}
+  </button>
+)}
 
                 <Link
   to={`/client/${client.id}`}
-  onClick={(event) => {
-    event.stopPropagation();
+  onClick={async (event) => {
+  event.stopPropagation();
 
-    logActivity({
-      action: "OPEN_CLIENT_PROFILE",
-      user: auth.currentUser,
-      entityType: "CLIENT",
-      targetId: client.id,
-      targetName: client.name,
-      page: "/clients",
-    });
-  }}
+  await logActivity({
+    action: "OPEN_CLIENT_PROFILE",
+    user: auth.currentUser,
+    entityType: "CLIENT",
+    targetId: client.id,
+    targetName: client.name,
+  });
+}}
+  
   className="bg-green-600 text-white px-5 py-2 rounded-xl"
 >
   👁️ عرض الملف

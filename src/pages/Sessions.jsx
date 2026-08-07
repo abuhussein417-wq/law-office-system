@@ -1,6 +1,5 @@
 import { useEffect, useState, useMemo } from "react";
 import { collection, deleteDoc, doc, updateDoc, onSnapshot, query, orderBy, serverTimestamp, addDoc } from "firebase/firestore";
-import { useNavigate } from "react-router-dom";
 import Calendar from "react-calendar";
 import "react-calendar/dist/Calendar.css";
 import { db } from "../firebase";
@@ -12,11 +11,12 @@ import exportElementToPDF from "../utils/pdfService";
 import { logActivity } from "../utils/logActivity";
 import { createGlobalNotification } from "../context/NotificationContext";
 import { toast } from "react-hot-toast";
+import Modal from "../components/common/Modal";
+import ConfirmDialog from "../components/common/ConfirmDialog";
 
 export default function Sessions() {
   const { role, user } = useAuth();
   const { t, i18n } = useTranslation();
-  const navigate = useNavigate();
   const isArabic = i18n?.language?.startsWith("ar");
 
   const [selectedDate, setSelectedDate] = useState(new Date());
@@ -35,6 +35,11 @@ export default function Sessions() {
   const [formOpened, setFormOpened] = useState(false);
   const [caseSearch, setCaseSearch] = useState("");
   const [showCaseResults, setShowCaseResults] = useState(false);
+  const [isSessionModalOpen, setIsSessionModalOpen] = useState(false);
+  const [sessionModalMode, setSessionModalMode] = useState("create");
+  const [editingSessionId, setEditingSessionId] = useState(null);
+  const [sessionToDelete, setSessionToDelete] = useState(null);
+  const [previewSession, setPreviewSession] = useState(null);
 
   const selectedCase = useMemo(
     () => cases.find((c) => c.id === caseId),
@@ -63,7 +68,59 @@ export default function Sessions() {
     return () => { unsubscribeSessions(); unsubscribeCases(); };
   }, []);
 
-  const addSession = async () => {
+  const resetSessionForm = () => {
+    setCaseId("");
+    setCaseSearch("");
+    setShowCaseResults(false);
+    setDate("");
+    setTime("");
+    setNotes("");
+    setStatus("قادمة");
+    setEditingSessionId(null);
+    setSessionModalMode("create");
+    setPreviewSession(null);
+  };
+
+  const openCreateSessionModal = async () => {
+    resetSessionForm();
+    setIsSessionModalOpen(true);
+    if (!formOpened) {
+      setFormOpened(true);
+      await logActivity({
+        action: "OPEN_SESSION_FORM",
+        user,
+        entityType: "SESSION",
+      });
+    }
+  };
+
+  const openEditSessionModal = async (session) => {
+    const currentCase = cases.find((c) => c.id === session.caseId);
+    if (!currentCase) return;
+
+    setSessionModalMode("edit");
+    setEditingSessionId(session.id);
+    setCaseId(session.caseId || "");
+    setCaseSearch(`⚖️ ${currentCase.caseNumber} - ${currentCase.clientName || currentCase.client || ""}`);
+    setShowCaseResults(false);
+    setDate(session.date || "");
+    setTime(session.time || "");
+    setStatus(session.status || "قادمة");
+    setNotes(session.notes || "");
+    setIsSessionModalOpen(true);
+    setPreviewSession(null);
+
+    if (!formOpened) {
+      setFormOpened(true);
+      await logActivity({
+        action: "OPEN_SESSION_FORM",
+        user,
+        entityType: "SESSION",
+      });
+    }
+  };
+
+  const submitSession = async () => {
     if (actionLoading || !caseId || !date || !time) return;
 
     setActionLoading(true);
@@ -76,6 +133,7 @@ export default function Sessions() {
 
     const exists = sessions.some(
       (session) =>
+        session.id !== editingSessionId &&
         session.caseId === caseId &&
         session.date === date &&
         session.time === time
@@ -92,59 +150,101 @@ export default function Sessions() {
     }
 
     try {
-      const newSessionDoc = await addDoc(collection(db, "sessions"), {
-        userId: user?.uid,
-        caseId,
-        clientId: currentCase.clientId || "",
-        clientName: currentCase.clientName || currentCase.client || "",
-        caseNumber: currentCase.caseNumber || "",
-        court: currentCase.court || "",
-        date,
-        time,
-        status,
-        notes,
-        createdAt: serverTimestamp(),
-      });
-
-      await logActivity({
-        action: "CREATE_SESSION",
-        user,
-        entityType: "SESSION",
-        targetId: newSessionDoc.id,
-        targetName: currentCase.caseNumber,
-        details: {
+      if (editingSessionId) {
+        await updateDoc(doc(db, "sessions", editingSessionId), {
+          caseId,
+          clientId: currentCase.clientId || "",
           clientName: currentCase.clientName || currentCase.client || "",
           caseNumber: currentCase.caseNumber || "",
           court: currentCase.court || "",
-          sessionDate: date,
-          sessionTime: time,
+          date,
+          time,
           status,
-        },
-      });
+          notes,
+        });
 
-      await createGlobalNotification({
-        title: t("newSessionNotificationTitle") || "جلسة جديدة",
-        message: `${t("newSessionNotificationMsg") || "تمت إضافة جلسة للقضية رقم"} ${currentCase.caseNumber}`,
-        type: "SESSION",
-        targetId: newSessionDoc.id,
-        priority: "normal",
-        createdBy: user?.displayName || user?.email || "",
-        createdById: user?.uid || "",
-      });
+        await logActivity({
+          action: "UPDATE_SESSION",
+          user,
+          entityType: "SESSION",
+          targetId: editingSessionId,
+          targetName: currentCase.caseNumber,
+          details: {
+            clientName: currentCase.clientName || currentCase.client || "",
+            caseNumber: currentCase.caseNumber || "",
+            court: currentCase.court || "",
+            sessionDate: date,
+            sessionTime: time,
+            status,
+          },
+        });
 
-      setCaseId("");
-      setCaseSearch("");
-      setShowCaseResults(false);
-      setDate("");
-      setTime("");
-      setNotes("");
-      setStatus("قادمة");
-      setFormOpened(false);
+        await createGlobalNotification({
+          title: t("changeSessionStatusTitle") || "تحديث جلسة",
+          message: `${t("sessionUpdatedSuccessfully") || "تم تحديث الجلسة بنجاح"} ${currentCase.caseNumber}`,
+          type: "SESSION",
+          targetId: editingSessionId,
+          priority: "normal",
+          createdBy: user?.displayName || user?.email || "",
+          createdById: user?.uid || "",
+        });
+      } else {
+        const newSessionDoc = await addDoc(collection(db, "sessions"), {
+          userId: user?.uid,
+          caseId,
+          clientId: currentCase.clientId || "",
+          clientName: currentCase.clientName || currentCase.client || "",
+          caseNumber: currentCase.caseNumber || "",
+          court: currentCase.court || "",
+          date,
+          time,
+          status,
+          notes,
+          createdAt: serverTimestamp(),
+        });
+
+        await logActivity({
+          action: "CREATE_SESSION",
+          user,
+          entityType: "SESSION",
+          targetId: newSessionDoc.id,
+          targetName: currentCase.caseNumber,
+          details: {
+            clientName: currentCase.clientName || currentCase.client || "",
+            caseNumber: currentCase.caseNumber || "",
+            court: currentCase.court || "",
+            sessionDate: date,
+            sessionTime: time,
+            status,
+          },
+        });
+
+        await createGlobalNotification({
+          title: t("newSessionNotificationTitle") || "جلسة جديدة",
+          message: `${t("newSessionNotificationMsg") || "تمت إضافة جلسة للقضية رقم"} ${currentCase.caseNumber}`,
+          type: "SESSION",
+          targetId: newSessionDoc.id,
+          priority: "normal",
+          createdBy: user?.displayName || user?.email || "",
+          createdById: user?.uid || "",
+        });
+      }
+
+      resetSessionForm();
+      setIsSessionModalOpen(false);
       setSearchInput("");
-      toast.success(t("sessionAddedSuccessfully") || "تمت إضافة الجلسة بنجاح");
+      toast.success(
+        editingSessionId
+          ? t("sessionUpdatedSuccessfully") || "تم تحديث الجلسة بنجاح"
+          : t("sessionAddedSuccessfully") || "تمت إضافة الجلسة بنجاح"
+      );
     } catch (error) {
       console.error(error);
-      toast.error(t("errorAddingSession") || "حدث خطأ أثناء إضافة الجلسة");
+      toast.error(
+        editingSessionId
+          ? t("errorUpdatingStatus") || "حدث خطأ أثناء تحديث الجلسة"
+          : t("errorAddingSession") || "حدث خطأ أثناء إضافة الجلسة"
+      );
     } finally {
       setActionLoading(false);
     }
@@ -247,6 +347,28 @@ export default function Sessions() {
     }
   };
 
+  const requestDeleteSession = (session) => {
+    if (role !== "admin") {
+      toast.error(t("unauthorizedAction") || "ليس لديك صلاحية لحذف الجلسة");
+      return;
+    }
+    setSessionToDelete(session);
+  };
+
+  const confirmDeleteSession = async () => {
+    if (!sessionToDelete) return;
+    await deleteSession(sessionToDelete);
+    setSessionToDelete(null);
+  };
+
+  const cancelDeleteSession = () => {
+    setSessionToDelete(null);
+  };
+
+  const openPreviewSession = (session) => {
+    setPreviewSession(session);
+  };
+
   const sessionsCountByDate = useMemo(() => {
     const map = {}; 
     sessions.forEach((s) => s.date && (map[s.date] = (map[s.date] || 0) + 1));
@@ -283,6 +405,13 @@ export default function Sessions() {
             <h1 className="text-3xl font-extrabold tracking-tight">{t("sessionsManagement") || "إدارة الجلسات"}</h1>
             <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">{t("sessionsManagementSub") || "متابعة دقيقة لمواعيد الجلسات والمحاكم والقضايا المرتبطة"}</p>
           </div>
+          <button
+            onClick={openCreateSessionModal}
+            className="bg-blue-600 hover:bg-blue-700 active:scale-95 transition-all duration-200 text-white font-medium px-6 py-3 rounded-2xl shadow-sm flex items-center gap-2 cursor-pointer"
+          >
+            <span>+</span>
+            <span>{t("addSession") || "إضافة جلسة"}</span>
+          </button>
         </div>
 
         {/* Statistics Cards */}
@@ -410,174 +539,178 @@ export default function Sessions() {
           />
         </div>
 
-        {/* Session Form Card */}
-        <div className="bg-white dark:bg-gray-900 p-6 md:p-8 rounded-3xl shadow-md border border-gray-100 dark:border-gray-800 space-y-6">
-          <h3 className="text-xl font-bold border-b border-gray-100 dark:border-gray-800 pb-4">{t("addNewSession") || "⚖️ إضافة جلسة جديدة"}</h3>
+        <Modal
+          open={isSessionModalOpen}
+          title={sessionModalMode === "edit" ? (t("editSession") || "تعديل الجلسة") : (t("addNewSession") || "⚖️ إضافة جلسة جديدة")}
+          onClose={() => {
+            resetSessionForm();
+            setIsSessionModalOpen(false);
+          }}
+        >
+          <div className="bg-white dark:bg-gray-900 p-6 md:p-8 rounded-3xl shadow-md border border-gray-100 dark:border-gray-800 space-y-6">
+            <h3 className="text-xl font-bold border-b border-gray-100 dark:border-gray-800 pb-4">{sessionModalMode === "edit" ? (t("editSession") || "تعديل الجلسة") : (t("addNewSession") || "⚖️ إضافة جلسة جديدة")}</h3>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            
-            {/* Case Selection */}
-            <div className="relative md:col-span-2">
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                {t("selectCase") || "اختيار القضية"} <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="text"
-                placeholder={t("searchCaseOrClient") || "🔍 ابحث عن القضية أو اسم العميل..."}
-                value={caseSearch}
-                aria-label={t("selectCase") || "ابحث عن القضية أو اسم العميل"}
-                title={t("selectCase") || "ابحث عن القضية أو اسم العميل"}
-                onFocus={() => setShowCaseResults(true)}
-                onChange={(e) => {
-                  setCaseSearch(e.target.value);
-                  setShowCaseResults(true);
-                }}
-                className="w-full border border-gray-200 dark:border-gray-700 p-4 rounded-2xl text-gray-900 bg-gray-50 dark:bg-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition"
-              />
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {/* Case Selection */}
+              <div className="relative md:col-span-2">
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                  {t("selectCase") || "اختيار القضية"} <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  placeholder={t("searchCaseOrClient") || "🔍 ابحث عن القضية أو اسم العميل..."}
+                  value={caseSearch}
+                  aria-label={t("selectCase") || "ابحث عن القضية أو اسم العميل"}
+                  title={t("selectCase") || "ابحث عن القضية أو اسم العميل"}
+                  onFocus={() => setShowCaseResults(true)}
+                  onChange={(e) => {
+                    setCaseSearch(e.target.value);
+                    setShowCaseResults(true);
+                  }}
+                  className="w-full border border-gray-200 dark:border-gray-700 p-4 rounded-2xl text-gray-900 bg-gray-50 dark:bg-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition"
+                />
 
-              {showCaseResults && (
-                <div className="absolute z-50 w-full bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl shadow-xl max-h-72 overflow-y-auto mt-2">
-                  {filteredCases.length === 0 ? (
-                    <div className="p-4 text-center text-gray-500 dark:text-gray-400">
-                      {t("noResultsFound") || "لا توجد نتائج مطابقة"}
-                    </div>
-                  ) : (
-                    filteredCases.map((item) => (
-                      <div
-                        key={item.id}
-                        onClick={async () => {
-                          setCaseId(item.id);
-                          setCaseSearch(`⚖️ ${item.caseNumber} - ${item.clientName || item.client}`);
-                          setShowCaseResults(false);
-
-                          if (!formOpened) {
-                            setFormOpened(true);
-                            await logActivity({
-                              action: "OPEN_SESSION_FORM",
-                              user,
-                              entityType: "SESSION",
-                            });
-                          }
-                        }}
-                        className="cursor-pointer p-4 hover:bg-blue-50 dark:hover:bg-gray-700 transition border-b border-gray-100 dark:border-gray-700/50 last:border-b-0 text-gray-800 dark:text-gray-200"
-                      >
-                        ⚖️ {item.caseNumber} - {item.clientName || item.client}
+                {showCaseResults && (
+                  <div className="absolute z-50 w-full bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl shadow-xl max-h-72 overflow-y-auto mt-2">
+                    {filteredCases.length === 0 ? (
+                      <div className="p-4 text-center text-gray-500 dark:text-gray-400">
+                        {t("noResultsFound") || "لا توجد نتائج مطابقة"}
                       </div>
-                    ))
-                  )}
+                    ) : (
+                      filteredCases.map((item) => (
+                        <div
+                          key={item.id}
+                          onClick={async () => {
+                            setCaseId(item.id);
+                            setCaseSearch(`⚖️ ${item.caseNumber} - ${item.clientName || item.client}`);
+                            setShowCaseResults(false);
+
+                            if (!formOpened) {
+                              setFormOpened(true);
+                              await logActivity({
+                                action: "OPEN_SESSION_FORM",
+                                user,
+                                entityType: "SESSION",
+                              });
+                            }
+                          }}
+                          className="cursor-pointer p-4 hover:bg-blue-50 dark:hover:bg-gray-700 transition border-b border-gray-100 dark:border-gray-700/50 last:border-b-0 text-gray-800 dark:text-gray-200"
+                        >
+                          ⚖️ {item.caseNumber} - {item.clientName || item.client}
+                        </div>
+                      ))
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Selected Case Preview Details */}
+              {selectedCase && (
+                <div className="md:col-span-2 border border-blue-100 dark:border-gray-700 rounded-2xl p-5 bg-blue-50/50 dark:bg-gray-800/50">
+                  <h4 className="font-bold text-base mb-3 text-blue-900 dark:text-blue-300">{t("selectedCaseDetails") || "تفاصيل القضية المختارة"}</h4>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+                    <div>
+                      <span className="text-gray-500 dark:text-gray-400 text-xs font-medium">{t("caseNumber") || "رقم القضية"}</span>
+                      <p className="font-semibold text-gray-900 dark:text-white mt-1">{selectedCase.caseNumber}</p>
+                    </div>
+                    <div>
+                      <span className="text-gray-500 dark:text-gray-400 text-xs font-medium">{t("clientName") || "اسم العميل"}</span>
+                      <p className="font-semibold text-gray-900 dark:text-white mt-1">{selectedCase.clientName || selectedCase.client}</p>
+                    </div>
+                    <div>
+                      <span className="text-gray-500 dark:text-gray-400 text-xs font-medium">{t("caseType") || "نوع القضية"}</span>
+                      <p className="font-semibold text-gray-900 dark:text-white mt-1">{selectedCase.caseType || "-"}</p>
+                    </div>
+                    <div>
+                      <span className="text-gray-500 dark:text-gray-400 text-xs font-medium">{t("court") || "المحكمة"}</span>
+                      <p className="font-semibold text-gray-900 dark:text-white mt-1">{selectedCase.court || "-"}</p>
+                    </div>
+                  </div>
                 </div>
               )}
-            </div>
 
-            {/* Selected Case Preview Details */}
-            {selectedCase && (
-              <div className="md:col-span-2 border border-blue-100 dark:border-gray-700 rounded-2xl p-5 bg-blue-50/50 dark:bg-gray-800/50">
-                <h4 className="font-bold text-base mb-3 text-blue-900 dark:text-blue-300">{t("selectedCaseDetails") || "تفاصيل القضية المختارة"}</h4>
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
-                  <div>
-                    <span className="text-gray-500 dark:text-gray-400 text-xs font-medium">{t("caseNumber") || "رقم القضية"}</span>
-                    <p className="font-semibold text-gray-900 dark:text-white mt-1">{selectedCase.caseNumber}</p>
-                  </div>
-                  <div>
-                    <span className="text-gray-500 dark:text-gray-400 text-xs font-medium">{t("clientName") || "اسم العميل"}</span>
-                    <p className="font-semibold text-gray-900 dark:text-white mt-1">{selectedCase.clientName || selectedCase.client}</p>
-                  </div>
-                  <div>
-                    <span className="text-gray-500 dark:text-gray-400 text-xs font-medium">{t("caseType") || "نوع القضية"}</span>
-                    <p className="font-semibold text-gray-900 dark:text-white mt-1">{selectedCase.caseType || "-"}</p>
-                  </div>
-                  <div>
-                    <span className="text-gray-500 dark:text-gray-400 text-xs font-medium">{t("court") || "المحكمة"}</span>
-                    <p className="font-semibold text-gray-900 dark:text-white mt-1">{selectedCase.court || "-"}</p>
-                  </div>
-                </div>
+              {/* Date Input */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                  {t("sessionDate") || "تاريخ الجلسة"} <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="date"
+                  value={date}
+                  aria-label={t("sessionDate") || "تاريخ الجلسة"}
+                  title={t("sessionDate") || "تاريخ الجلسة"}
+                  onChange={(e) => setDate(e.target.value)}
+                  className="w-full border border-gray-200 dark:border-gray-700 p-4 rounded-2xl text-gray-900 bg-gray-50 dark:bg-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition"
+                />
               </div>
-            )}
 
-            {/* Date Input */}
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                {t("sessionDate") || "تاريخ الجلسة"} <span className="text-rose-500">*</span>
-              </label>
-              <input 
-                type="date" 
-                value={date} 
-                aria-label={t("sessionDate") || "تاريخ الجلسة"}
-                title={t("sessionDate") || "تاريخ الجلسة"}
-                onChange={(e) => setDate(e.target.value)} 
-                className="w-full border border-gray-200 dark:border-gray-700 p-4 rounded-2xl text-gray-900 bg-gray-50 dark:bg-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition" 
-              />
+              {/* Time Input */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                  {t("sessionTime") || "وقت الجلسة"} <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="time"
+                  value={time}
+                  aria-label={t("sessionTime") || "وقت الجلسة"}
+                  title={t("sessionTime") || "وقت الجلسة"}
+                  onChange={(e) => setTime(e.target.value)}
+                  className="w-full border border-gray-200 dark:border-gray-700 p-4 rounded-2xl text-gray-900 bg-gray-50 dark:bg-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition"
+                />
+              </div>
+
+              {/* Status Select */}
+              <div className="md:col-span-2">
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                  {t("sessionStatus") || "حالة الجلسة"} <span className="text-rose-500">*</span>
+                </label>
+                <select
+                  value={status}
+                  aria-label={t("sessionStatus") || "حالة الجلسة"}
+                  title={t("sessionStatus") || "حالة الجلسة"}
+                  onChange={(e) => setStatus(e.target.value)}
+                  className="w-full border border-gray-200 dark:border-gray-700 p-4 rounded-2xl text-gray-900 bg-gray-50 dark:bg-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition"
+                >
+                  <option value="قادمة">{t("upcoming")}</option>
+                  <option value="تمت">{t("completed")}</option>
+                  <option value="مؤجلة">{t("postponed")}</option>
+                </select>
+              </div>
+
+              {/* Notes Textarea */}
+              <div className="md:col-span-2">
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                  {t("sessionNotes")} <span className="text-gray-400 text-xs font-normal">({t("optional") || "اختياري"})</span>
+                </label>
+                <textarea
+                  placeholder={t("sessionNotes")}
+                  value={notes}
+                  aria-label={t("sessionNotes")}
+                  title={t("sessionNotes")}
+                  onChange={(e) => setNotes(e.target.value)}
+                  rows={3}
+                  className="w-full border border-gray-200 dark:border-gray-700 p-4 rounded-2xl text-gray-900 bg-gray-50 dark:bg-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition"
+                />
+              </div>
+
+              {/* Submit Button */}
+              <div className="md:col-span-2 flex justify-start">
+                <button
+                  disabled={actionLoading}
+                  onClick={submitSession}
+                  aria-label={sessionModalMode === "edit" ? (t("editSession") || "تعديل الجلسة") : t("addSession")}
+                  title={sessionModalMode === "edit" ? (t("editSession") || "تعديل الجلسة") : t("addSession")}
+                  className="bg-blue-600 hover:bg-blue-700 active:scale-[0.98] transition-all duration-200 text-white font-medium px-8 py-3.5 rounded-2xl shadow-md shadow-blue-500/20 flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer text-base"
+                >
+                  <span>{sessionModalMode === "edit" ? (t("editSession") || "تعديل الجلسة") : (t("addSession") || "إضافة جلسة")}</span>
+                  <span className="text-xl font-bold leading-none">+</span>
+                </button>
+              </div>
             </div>
-
-            {/* Time Input */}
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                {t("sessionTime") || "وقت الجلسة"} <span className="text-rose-500">*</span>
-              </label>
-              <input 
-                type="time" 
-                value={time} 
-                aria-label={t("sessionTime") || "وقت الجلسة"}
-                title={t("sessionTime") || "وقت الجلسة"}
-                onChange={(e) => setTime(e.target.value)} 
-                className="w-full border border-gray-200 dark:border-gray-700 p-4 rounded-2xl text-gray-900 bg-gray-50 dark:bg-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition" 
-              />
-            </div>
-
-            {/* Status Select */}
-            <div className="md:col-span-2">
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                {t("sessionStatus") || "حالة الجلسة"} <span className="text-rose-500">*</span>
-              </label>
-              <select 
-                value={status} 
-                aria-label={t("sessionStatus") || "حالة الجلسة"}
-                title={t("sessionStatus") || "حالة الجلسة"}
-                onChange={(e) => setStatus(e.target.value)} 
-                className="w-full border border-gray-200 dark:border-gray-700 p-4 rounded-2xl text-gray-900 bg-gray-50 dark:bg-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition"
-              >
-                <option value="قادمة">{t("upcoming")}</option>
-                <option value="تمت">{t("completed")}</option>
-                <option value="مؤجلة">{t("postponed")}</option>
-              </select>
-            </div>
-
-            {/* Notes Textarea */}
-            <div className="md:col-span-2">
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                {t("sessionNotes")} <span className="text-gray-400 text-xs font-normal">({t("optional") || "اختياري"})</span>
-              </label>
-              <textarea 
-                placeholder={t("sessionNotes")} 
-                value={notes} 
-                aria-label={t("sessionNotes")}
-                title={t("sessionNotes")}
-                onChange={(e) => setNotes(e.target.value)} 
-                rows={3}
-                className="w-full border border-gray-200 dark:border-gray-700 p-4 rounded-2xl text-gray-900 bg-gray-50 dark:bg-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition" 
-              />
-            </div>
-
-            {/* Submit Button - Updated to match the requested blue button style with '+' icon */}
-            <div className="md:col-span-2 flex justify-start">
-              <button 
-                disabled={actionLoading} 
-                onClick={addSession} 
-                aria-label={t("addSession")}
-                title={t("addSession")}
-                className="bg-blue-600 hover:bg-blue-700 active:scale-[0.98] transition-all duration-200 text-white font-medium px-8 py-3.5 rounded-2xl shadow-md shadow-blue-500/20 flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer text-base"
-              >
-                <span>{t("addSession") || "إضافة جلسة"}</span>
-                <span className="text-xl font-bold leading-none">+</span>
-              </button>
-            </div>
-
           </div>
-        </div>
+        </Modal>
 
-      </div>
-
-      {/* Sessions Table Section */}
+        {/* Sessions Table Section */}
       <div className="mt-8">
         <div className="bg-white dark:bg-gray-900 rounded-3xl shadow-md border border-gray-100 dark:border-gray-800 overflow-hidden">
           <div className="p-6 border-b border-gray-100 dark:border-gray-800">
@@ -653,7 +786,7 @@ export default function Sessions() {
                                     court: item.court || "",
                                   },
                                 });
-                                navigate(`/session/${item.id}`);
+                                openPreviewSession(item);
                               }}
                               aria-label={t("previewSession") || "معاينة الجلسة"}
                               title={t("preview") || "معاينة"}
@@ -665,7 +798,7 @@ export default function Sessions() {
                             <button
                               onClick={(e) => {
                                 e.stopPropagation();
-                                navigate(`/session/${item.id}?mode=edit`);
+                                openEditSessionModal(item);
                               }}
                               aria-label={t("editSession") || "تعديل الجلسة"}
                               title={t("edit") || "تعديل"}
@@ -678,8 +811,7 @@ export default function Sessions() {
                               <button 
                                 onClick={(e) => { 
                                   e.stopPropagation(); 
-                                  if (!window.confirm(t("confirmDeleteSession") || "هل تريد حذف هذه الجلسة؟")) return;
-                                  deleteSession(item);
+                                  requestDeleteSession(item);
                                 }} 
                                 aria-label={t("delete")}
                                 title={t("delete")}
@@ -700,6 +832,63 @@ export default function Sessions() {
         </div>
       </div>
 
+      <ConfirmDialog
+        open={!!sessionToDelete}
+        title={t("confirmDeleteSession") || "هل تريد حذف هذه الجلسة؟"}
+        description={
+          sessionToDelete?.caseNumber
+            ? `${t("deleteSessionMsg") || "تم حذف جلسة القضية"} ${sessionToDelete.caseNumber}`
+            : t("confirmDeleteSession") || "هل تريد حذف هذه الجلسة؟"
+        }
+        confirmLabel={t("delete") || "حذف"}
+        cancelLabel={t("cancel") || "إلغاء"}
+        loading={actionLoading}
+        onConfirm={confirmDeleteSession}
+        onCancel={cancelDeleteSession}
+      />
+
+      <Modal
+        open={!!previewSession}
+        title={t("previewSession") || "معاينة الجلسة"}
+        onClose={() => setPreviewSession(null)}
+        maxWidth="max-w-3xl"
+      >
+        {previewSession && (
+          <div className="space-y-4 text-gray-900 dark:text-gray-100">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="rounded-2xl bg-gray-50 p-4 dark:bg-gray-800">
+                <p className="text-xs text-gray-500">{t("client") || "العميل"}</p>
+                <p className="mt-1 font-semibold">{previewSession.clientName || "-"}</p>
+              </div>
+              <div className="rounded-2xl bg-gray-50 p-4 dark:bg-gray-800">
+                <p className="text-xs text-gray-500">{t("caseNumber") || "رقم القضية"}</p>
+                <p className="mt-1 font-semibold">{previewSession.caseNumber || "-"}</p>
+              </div>
+              <div className="rounded-2xl bg-gray-50 p-4 dark:bg-gray-800">
+                <p className="text-xs text-gray-500">{t("court") || "المحكمة"}</p>
+                <p className="mt-1 font-semibold">{previewSession.court || "-"}</p>
+              </div>
+              <div className="rounded-2xl bg-gray-50 p-4 dark:bg-gray-800">
+                <p className="text-xs text-gray-500">{t("status") || "الحالة"}</p>
+                <p className="mt-1 font-semibold">{previewSession.status || "-"}</p>
+              </div>
+              <div className="rounded-2xl bg-gray-50 p-4 dark:bg-gray-800">
+                <p className="text-xs text-gray-500">{t("date") || "التاريخ"}</p>
+                <p className="mt-1 font-semibold">{previewSession.date || "-"}</p>
+              </div>
+              <div className="rounded-2xl bg-gray-50 p-4 dark:bg-gray-800">
+                <p className="text-xs text-gray-500">{t("time") || "الوقت"}</p>
+                <p className="mt-1 font-semibold">{previewSession.time || "-"}</p>
+              </div>
+            </div>
+            <div className="rounded-2xl bg-gray-50 p-4 dark:bg-gray-800">
+              <p className="text-xs text-gray-500">{t("sessionNotes") || "ملاحظات الجلسة"}</p>
+              <p className="mt-1 whitespace-pre-wrap">{previewSession.notes || "-"}</p>
+            </div>
+          </div>
+        )}
+      </Modal>
+
       {/* Hidden PDF Report Element */}
       <div className="fixed left-[-99999px] top-0 print:static print:left-0" aria-hidden="true">
         <SessionReport
@@ -715,5 +904,6 @@ export default function Sessions() {
         />
       </div>
     </div>
+  </div>
   );
 }

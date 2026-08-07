@@ -21,6 +21,8 @@ import { saveAs } from "file-saver";
 import { db, auth } from "../firebase";
 import { useAuth } from "../context/AuthContext";
 import { logActivity } from "../utils/logActivity";
+import Modal from "../components/common/Modal";
+import ConfirmDialog from "../components/common/ConfirmDialog";
 
 export default function Clients() {
   const { t, i18n } = useTranslation();
@@ -41,6 +43,9 @@ const [nationality, setNationality] = useState("");
   const [editingId, setEditingId] = useState(null);
   const [clients, setClients] = useState([]);
   const [actionLoading, setActionLoading] = useState(false);
+  const [isClientModalOpen, setIsClientModalOpen] = useState(false);
+  const [clientModalMode, setClientModalMode] = useState("create");
+  const [clientToDelete, setClientToDelete] = useState(null);
 
   const [selectedClient, setSelectedClient] = useState(null);
   const [clientCases, setClientCases] = useState([]);
@@ -82,6 +87,8 @@ setAddress(client.address || "");
 setProfession(client.profession || "");
 setBirthDate(client.birthDate || "");
 setNationality(client.nationality || "");
+    setClientModalMode("edit");
+    setIsClientModalOpen(true);
   };
 
  const resetForm = () => {
@@ -100,6 +107,15 @@ setAddress("");
 setProfession("");
 setBirthDate("");
 setNationality("");
+  setIsClientModalOpen(false);
+  setClientModalMode("create");
+};
+
+const openCreateClientModal = () => {
+  if (!permissions?.canCreateClients) return;
+  resetForm();
+  setClientModalMode("create");
+  setIsClientModalOpen(true);
 };
 
 const validateClient = () => {
@@ -269,6 +285,7 @@ if (exists) {
         },
       });
       resetForm();
+      setIsClientModalOpen(false);
     } catch (error) {
       console.error(error);
     } finally {
@@ -322,6 +339,7 @@ if (!validateClient()) return;
       });
 
       resetForm();
+      setIsClientModalOpen(false);
     } catch (error) {
       console.error(error);
     } finally {
@@ -372,6 +390,21 @@ if (!casesSnapshot.empty) {
     } finally {
       setActionLoading(false);
     }
+  };
+
+  const requestDeleteClient = (client) => {
+    if (!permissions?.canDeleteClients) return;
+    setClientToDelete(client);
+  };
+
+  const confirmDeleteClient = async () => {
+    if (!clientToDelete) return;
+    await deleteClient(clientToDelete.id);
+    setClientToDelete(null);
+  };
+
+  const cancelDeleteClient = () => {
+    setClientToDelete(null);
   };
 
   const exportExcel = async () => {
@@ -488,6 +521,23 @@ if (!casesSnapshot.empty) {
         </div>
       </div>
 
+      <div className="flex justify-end mb-6">
+        {permissions?.canCreateClients && (
+          <button
+            type="button"
+            onClick={openCreateClientModal}
+            className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-2xl font-bold transition flex items-center gap-2"
+          >
+            ➕ {t("addClient")}
+          </button>
+        )}
+      </div>
+
+      <Modal
+        open={isClientModalOpen}
+        title={clientModalMode === "edit" ? t("editClient") : t("addClient")}
+        onClose={resetForm}
+      >
       {(permissions?.canCreateClients || permissions?.canEditClients) && (
         <div className="bg-white dark:bg-gray-900 p-8 rounded-3xl shadow border mb-10">
           <h3 className="text-2xl font-bold dark:text-white flex items-center gap-2 mb-6">
@@ -690,6 +740,7 @@ if (!casesSnapshot.empty) {
           )}
         </div>
       )}
+      </Modal>
 
      
     <div className="bg-white dark:bg-gray-900 p-6 md:p-8 rounded-3xl shadow-sm border dark:border-gray-800">
@@ -772,23 +823,20 @@ if (!casesSnapshot.empty) {
                 </Link>
 
                 {permissions?.canEditClients && (
-                  <Link
- onClick={() => startEdit(client)}
-  className="p-2 rounded-xl hover:bg-yellow-100 dark:hover:bg-yellow-900 transition"
-  title={t("edit")}
->
-  ✏️
-</Link>
+                  <button
+                    type="button"
+                    onClick={() => startEdit(client)}
+                    className="p-2 rounded-xl hover:bg-yellow-100 dark:hover:bg-yellow-900 transition"
+                    title={t("edit")}
+                  >
+                    ✏️
+                  </button>
                 )}
 
                 {permissions?.canDeleteClients && (
                   <button
                     type="button"
-                    onClick={() => {
-                      if (window.confirm(t("deleteClientConfirmation"))) {
-                        deleteClient(client.id);
-                      }
-                    }}
+                    onClick={() => requestDeleteClient(client)}
                     disabled={actionLoading}
                     className="p-2 rounded-xl hover:bg-red-100 dark:hover:bg-red-900 transition"
                     title={t("delete")}
@@ -815,7 +863,22 @@ if (!casesSnapshot.empty) {
       </tbody>
     </table>
   </div>
-</div>
+      </div>
+
+      <ConfirmDialog
+        open={!!clientToDelete}
+        title={t("delete") || "Delete"}
+        description={
+          clientToDelete?.name
+            ? `${t("deleteClientConfirmation")} ${clientToDelete.name}?`
+            : t("deleteClientConfirmation")
+        }
+        confirmLabel={t("delete") || "Delete"}
+        cancelLabel={t("cancel") || "Cancel"}
+        loading={actionLoading}
+        onConfirm={confirmDeleteClient}
+        onCancel={cancelDeleteClient}
+      />
     </div>
   );
 }
